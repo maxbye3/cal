@@ -50,10 +50,15 @@ const elements = Object.fromEntries(['monthLabel','calendarGrid','previousMonth'
     });
   });
 
+  function albumDays() {
+    const saved = read('exercise-album-snapshot-v1');
+    return Array.isArray(saved.earnedDays) ? saved.earnedDays.filter(date => typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date)) : [];
+  }
+
   function getCalendarCompletions() {
     const state = read('katakana-quest-progress-v1');
     state.days = state.days || {};
-    state.listeningCompletedDays = state.listeningCompletedDays || [];
+    state.listeningCompletedDays = Array.isArray(state.listeningCompletedDays) ? state.listeningCompletedDays : [];
     if (state.listeningSession?.answers?.length >= 10) state.listeningCompletedDays = [...state.listeningCompletedDays, state.listeningSession.date];
     let kanjiDays = [];
     let kanjiStats = {};
@@ -76,7 +81,7 @@ const elements = Object.fromEntries(['monthLabel','calendarGrid','previousMonth'
     }
     return {
       ...loadCheckins(),
-      exercised: new Set([...loadCheckins().exercised, ...(read('exercise-album-snapshot-v1').earnedDays || [])]),
+      exercised: new Set([...loadCheckins().exercised, ...albumDays()]),
       gettysburg: window.PracticeUI.hats(),
       katakana: new Set(Object.keys(state.days).filter((date) => state.days[date] && state.days[date].completed)),
       listening: new Set(state.listeningCompletedDays),
