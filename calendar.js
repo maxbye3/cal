@@ -172,5 +172,6 @@ window.addEventListener('storage', refreshCalendar);
 window.addEventListener('focus', refreshCalendar);
 window.addEventListener('gacha:calendar', () => document.querySelector('#gacha-collection').scrollIntoView({behavior:'smooth'}));
 window.setInterval(refreshCalendar, 60000);
+window.CalendarHistory = { read: getCalendarCompletions };
 renderCalendar();
 })();

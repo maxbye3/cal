@@ -1,0 +1,59 @@
+(() => {
+  'use strict';
+  const categories = ['aiInvestment', 'quietMoment', 'exercised', 'gettysburg', 'katakana', 'listening', 'kanji'];
+  const date = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)
+    && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
+  function reward(value) {
+    if (!value || !date(value.unlockedOn)) return null;
+    return { unlockedOn: value.unlockedOn, openedOn: date(value.openedOn) ? value.openedOn : null };
+  }
+  function snapshot(completions, storage) {
+    const stamps = Object.fromEntries(categories.map(key => [key, Object.fromEntries(
+      [...completions[key]].filter(date).sort().map(day => [day, true])
+    )]));
+    const kanjiStats = {};
+    for (const [day, value] of Object.entries(completions.kanjiStats || {})) {
+      if (date(day) && Number.isSafeInteger(value?.answered) && value.answered >= 0
+        && Number.isSafeInteger(value.correct) && value.correct >= 0 && value.correct <= value.answered) {
+        kanjiStats[day] = { answered: value.answered, correct: value.correct };
+      }
+    }
+    // Fail before any cloud write if a saved collection cannot be read.
+    const saved = JSON.parse(storage.getItem('katakana-quest-gacha-v1') || '{}') || {};
+    const capsules = { bestStreak: Number.isSafeInteger(saved.bestStreak) && saved.bestStreak >= 0 ? saved.bestStreak : 0, rewards: {}, sushiWeeks: {} };
+    for (const id of ['sushi', 'ramen', 'fuji', 'ikebana']) {
+      const item = reward(saved.rewards?.[id]);
+      if (item) capsules.rewards[id] = item;
+    }
+    for (const value of Array.isArray(saved.sushiWeeks) ? saved.sushiWeeks : []) {
+      const item = reward(value);
+      if (item && Number.isSafeInteger(value.rollIndex) && value.rollIndex >= 0) {
+        capsules.sushiWeeks[item.unlockedOn] = { ...item, rollIndex: value.rollIndex, legacy: value.legacy === true };
+      }
+    }
+    return { version: 1, stamps, kanjiStats, capsules };
+  }
+  function mergeReward(previous, incoming) {
+    if (!previous) return incoming;
+    return { ...incoming, ...previous,
+      unlockedOn: [previous.unlockedOn, incoming.unlockedOn].filter(date).sort()[0],
+      openedOn: [previous.openedOn, incoming.openedOn].filter(date).sort()[0] || null };
+  }
+  function merge(previous, incoming) {
+    const stamps = {};
+    for (const key of categories) stamps[key] = { ...previous?.stamps?.[key], ...incoming.stamps[key] };
+    const kanjiStats = { ...previous?.kanjiStats };
+    for (const [day, score] of Object.entries(incoming.kanjiStats)) {
+      if (!kanjiStats[day] || score.answered > kanjiStats[day].answered) kanjiStats[day] = score;
+    }
+    const old = previous?.capsules || {};
+    const capsules = { ...old,
+      bestStreak: Math.max(Number.isSafeInteger(old.bestStreak) ? old.bestStreak : 0, incoming.capsules.bestStreak),
+      rewards: { ...old.rewards }, sushiWeeks: { ...old.sushiWeeks } };
+    for (const field of ['rewards', 'sushiWeeks']) {
+      for (const [id, value] of Object.entries(incoming.capsules[field])) capsules[field][id] = mergeReward(capsules[field][id], value);
+    }
+    return { version: 1, stamps, kanjiStats, capsules };
+  }
+  window.CalendarBackup = { snapshot, merge };
+})();
