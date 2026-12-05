@@ -85,8 +85,8 @@ const elements = Object.fromEntries(['monthLabel','calendarGrid','previousMonth'
     }
     const dailyCounts = {};
     const count = value => Number.isSafeInteger(value) && value >= 0 ? value : 0;
-    function day(date) { return dailyCounts[date] ||= { katakana: 0, listening: 0, kanji: 0, burns: 0 }; }
-    Object.entries(state.days).forEach(([date, value]) => { day(date).katakana = count(value?.correct); });
+    function day(date) { return dailyCounts[date] ||= { katakana: null, listening: null, kanji: null, burns: 0 }; }
+    Object.entries(state.days).forEach(([date, value]) => { day(date).katakana = Number.isSafeInteger(value?.correct) && value.correct >= 0 ? value.correct : null; });
     Object.entries(state.listeningDailyStats || {}).forEach(([date, value]) => { day(date).listening = count(value?.correct); });
     const session = state.listeningSession;
     if (session?.date && Array.isArray(session.answers)) {
@@ -170,12 +170,13 @@ const elements = Object.fromEntries(['monthLabel','calendarGrid','previousMonth'
         cell.setAttribute('aria-label', dateLabel);
       } else {
         if (key === dateKey(new Date())) cell.classList.add('is-today');
-        const counts = completions.dailyCounts[key] || { katakana: 0, listening: 0, kanji: 0, burns: 0 };
+        const counts = completions.dailyCounts[key] || { katakana: null, listening: null, kanji: null, burns: 0 };
         // Partial successful practice is visible in week view before a full stamp is earned.
         const earned = STAMP_TYPES.filter(type => completions[type.key].has(key) || weekly && counts[type.key] > 0);
         const japanese = counts.katakana + counts.listening + counts.kanji;
+        const missingCounts = ['katakana', 'listening', 'kanji'].some(category => completions[category].has(key) && counts[category] === null);
         const label = dateLabel + (earned.length ? ', ' + earned.map(type => type.label).join(', ') : '')
-          + (weekly ? `, Burns: ${counts.burns} words, Japanese: ${japanese} successful exercises` : '');
+          + (weekly ? `, Burns: ${counts.burns} words, Japanese: ${japanese} successful exercises${missingCounts ? ", some historical counts were not saved" : ""}` : '');
         cell.setAttribute('aria-label', label);
         cell.setAttribute('title', label);
         if (earned.length) {
@@ -197,7 +198,7 @@ const elements = Object.fromEntries(['monthLabel','calendarGrid','previousMonth'
               const detail = document.createElement('span');
               detail.className = 'stamp-detail';
               detail.textContent = type.key === 'burns' ? counts.burns + ' words'
-                : ['katakana', 'listening', 'kanji'].includes(type.key) ? counts[type.key] + ' correct' : type.label;
+                : ['katakana', 'listening', 'kanji'].includes(type.key) ? counts[type.key] === null ? type.label + ' · count not saved' : counts[type.key] + ' correct' : type.label;
               row.appendChild(detail);
             }
             stamps.appendChild(row);
@@ -207,7 +208,7 @@ const elements = Object.fromEntries(['monthLabel','calendarGrid','previousMonth'
         if (weekly) {
           const total = document.createElement('p');
           total.className = 'week-total';
-          total.textContent = japanese + ' Japanese correct';
+          total.textContent = missingCounts ? japanese ? japanese + '+ Japanese correct' : 'Count not saved' : japanese + ' Japanese correct';
           cell.appendChild(total);
         }
       }

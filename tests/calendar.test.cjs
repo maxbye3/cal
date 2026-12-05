@@ -60,3 +60,10 @@ test('Gettysburg completion is a single permanent milestone on 5 December, indep
  assert.match(app.cell('2026-12-05').attributes['aria-label'],/Gettysburg Address completed/);
  app.clock.now=new Date(2026,11,6,12).getTime();app.events.focus();assert.equal(app.completions().gettysburgComplete.size,1);assert.ok(app.completions().gettysburgComplete.has('2026-12-05'));
 });
+
+test('historical stamps without recorded answer counts never invent zero successes',()=>{
+ const saved=new Map([['katakana-quest-progress-v1','{"days":{"2026-12-03":{"completed":true}},"listeningCompletedDays":["2026-12-03"]}']]);
+ const app=launch(saved);app.nodes['week-view'].click();const label=text(app.cell('2026-12-03'));
+ assert.match(label,/count not saved/);assert.doesNotMatch(label,/0 correct|0 Japanese correct/);
+ assert.match(app.cell('2026-12-03').attributes['aria-label'],/historical counts were not saved/);
+});
