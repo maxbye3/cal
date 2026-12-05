@@ -28,3 +28,14 @@ body { margin: 0; } .app-shell { padding: 24px 0; } .checkin-buttons { display:f
 }
 .week-grid .day-stamp { flex:0 0 28px; width:28px; height:28px; }
 .week-grid .stamp-burns, .week-grid .stamp-gettysburgComplete { flex-basis:32px; width:32px; height:32px; }
+
+.calendar-upload .go-learn { display:inline-flex; align-items:center; text-decoration:none; min-height:44px; padding:10px 16px; border:1px solid var(--line); border-radius:7px; background:white; color:var(--teal-dark); font-size:14px; }
+.owner-footer { display:flex; flex-wrap:wrap; gap:12px; align-items:center; margin-top:32px; padding:20px 0; border-top:1px solid var(--line); color:var(--muted); font-size:12px; }
+.owner-footer a { color:var(--teal-dark); text-underline-offset:3px; }
+
+.firebase-loading .calendar-card, .firebase-loading .gacha-collection { display:none; }
+
+.app-shell { min-height:100vh; min-height:100dvh; display:flex; flex-direction:column; }
+.owner-footer { margin-top:auto; }
+
+.owner-footer a { display:inline-flex; align-items:center; min-height:44px; }

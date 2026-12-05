@@ -45,7 +45,7 @@
 
   function load() {
     try {
-      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+      const saved = window.CALENDAR_FIREBASE_ONLY ? window.CalendarCloud?.capsules() || {} : JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
       const rewards = {};
       [...REWARDS, { id: 'sushi' }].forEach(({ id }) => {
         const reward = saved.rewards?.[id];
@@ -79,12 +79,18 @@
     }
   }
 
-  function save() {
+  async function save() {
     state.version = 2;
     // Preserve the original first-capsule record alongside the weekly collection.
     const first = state.sushiWeeks[0];
     if (first) state.rewards.sushi = { unlockedOn: first.unlockedOn, openedOn: first.openedOn };
+    if (window.CALENDAR_FIREBASE_ONLY) {
+      const saved = await window.CalendarCloud?.saveCapsules(state);
+      state = load();
+      return Boolean(saved);
+    }
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    return true;
   }
 
   function announce(message) {
@@ -203,7 +209,9 @@
     REWARDS.forEach(({ id, days, name }) => renderCard(id, state.rewards[id], name, days + '-day streak reward', days + ' days in a row to unlock.'));
   }
 
-  function update(completions) {
+  async function update(completions) {
+    if (window.CALENDAR_FIREBASE_ONLY && !window.CalendarCloud?.loaded) { state = load(); hasUpdated = false; hideCelebration(); render(0); return; }
+    const initialUpdate = !hasUpdated;
     state = load();
     const today = dayNumber(dateKey());
     const dates = [...new Set([...completions.katakana, ...completions.listening, ...completions.kanji, ...(completions.gettysburg || []), ...(completions.burns || []), ...(completions.gettysburgComplete || []), ...(completions.aiInvestment || []), ...(completions.quietMoment || []), ...(completions.exercised || [])])]
@@ -245,7 +253,7 @@
         }
       });
     });
-    if (changed) save();
+    if (changed && !await save()) { render(currentStreak); return; }
     const current = previous !== null && previous >= today - 1 ? run : 0;
     const start = current ? previous - current + 1 : null;
     if (currentStreakStart !== start) {
@@ -257,20 +265,20 @@
     const rewardCount = sushiUnlocked + unlocked.length;
     if (sushiUnlocked) unlocked.unshift(sushiUnlocked === 1 ? 'Sushi' : sushiUnlocked + ' sushi');
     if (unlocked.length) {
-      if (hasUpdated) celebrate(rewardCount, unlocked, current);
+      if (!initialUpdate) celebrate(rewardCount, unlocked, current);
       else announce('Achievement unlocked! ' + unlocked.join(' and ') + ' capsule' + (rewardCount > 1 ? 's are' : ' is') + ' ready to open.');
     }
     hasUpdated = true;
   }
 
-  elements.sushi.addEventListener('click', () => {
+  elements.sushi.addEventListener('click', async () => {
     state = load();
     const reward = state.sushiWeeks.find((entry) => entry.unlockedOn === shownSushiDate);
     if (!reward || reward.openedOn) return;
     reward.openedOn = dateKey();
-    save();
+    if (!await save()) { render(currentStreak); return; }
     render(currentStreak);
-    announce(roll(reward).name + ' collected! Your sushi shelf is saved on this browser.');
+    announce(roll(reward).name + ' collected! Your sushi shelf is saved to Firebase.');
     elements.announcement.focus();
   });
   elements.sushiNext.addEventListener('click', () => {
@@ -286,14 +294,14 @@
   });
 
   REWARDS.forEach(({ id, name }) => {
-    document.querySelector('#' + id + '-capsule').addEventListener('click', () => {
+    document.querySelector('#' + id + '-capsule').addEventListener('click', async () => {
       state = load();
       const reward = state.rewards[id];
       if (!reward || reward.openedOn) return;
       reward.openedOn = dateKey();
-      save();
+      if (!await save()) { render(currentStreak); return; }
       render(currentStreak);
-      announce(name + ' collected! Your keepsake is saved on this browser.');
+      announce(name + ' collected! Your keepsake is saved to Firebase.');
       elements.announcement.focus();
     });
   });

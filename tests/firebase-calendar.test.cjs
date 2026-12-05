@@ -1,0 +1,46 @@
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
+const root=path.resolve(__dirname,'..');
+const owner={uid:'max',email:'maxbye@gmail.com',emailVerified:true};
+const settle=async()=>{for(let i=0;i<8;i++)await new Promise(r=>setImmediate(r));};
+function setup(initial={}){
+ let data=structuredClone(initial),authCallback,snapshotCallback,deny=false,writes=0;
+ const auth={currentUser:null},events={};const link={addEventListener(_,fn){this.click=fn;}},status={textContent:''};
+ function merge(a,b){for(const [k,v]of Object.entries(b)){if(v&&typeof v==='object'&&!Array.isArray(v))a[k]=merge(a[k]&&typeof a[k]==='object'?a[k]:{},v);else a[k]=v;}return a;}
+ const snapshot=()=>({data:()=>structuredClone(data),exists:()=>true,metadata:{fromCache:false,hasPendingWrites:false}});
+ const ctx={console,Date,JSON,Set,Object,Promise,Error,Event:class{constructor(type){this.type=type;}},navigator:{onLine:true},
+ document:{querySelector:s=>s==='#owner-login'?link:status},localStorage:{getItem:()=>'{"doNotImport":true}',setItem(){throw Error('Must not write local history');}},
+ initializeApp:()=>({}),getAuth:()=>auth,getFirestore:()=>({}),doc:(_,...parts)=>{assert.deepEqual(parts,['calendar','calendar']);return {};},
+ GoogleAuthProvider:class{setCustomParameters(){}},signInWithPopup:async()=>{},onAuthStateChanged:(_,fn)=>authCallback=fn,
+ serverTimestamp:()=> 'now',getDocFromServer:async()=>{if(deny)throw {code:'permission-denied'};return snapshot();},
+ onSnapshot:(_,opts,fn)=>{snapshotCallback=fn;return ()=>snapshotCallback=null;},
+ runTransaction:async(_,fn)=>{if(deny)throw {code:'permission-denied'};await fn({get:async()=>snapshot(),set:(_,patch)=>{merge(data,patch);writes++;}});},
+ addEventListener:(type,fn)=>{events[type]=fn;},dispatchEvent(){},
+ };
+ ctx.window=ctx;vm.createContext(ctx);vm.runInContext(fs.readFileSync(path.join(root,'calendar-backup.js'),'utf8'),ctx);vm.runInContext(fs.readFileSync(path.join(root,'firebase-calendar.js'),'utf8').replace(/^import .*;\n/gm,''),ctx);
+ return {ctx,link,status,get data(){return data;},get writes(){return writes;},async signin(user=owner){auth.currentUser=user;await authCallback(user);await settle();},deny(value){deny=value;},publish(value,metadata={fromCache:false,hasPendingWrites:false}){data=value;snapshotCallback?.({...snapshot(),metadata});},async click(){await link.click({preventDefault(){}});},events};
+}
+test('signed out is empty, owner loads Firebase exactly, stale local history is never imported',async()=>{
+ const app=setup({stamps:{katakana:{'2026-12-03':true}},dailyCounts:{'2026-12-03':{katakana:10}}});
+ assert.equal(app.ctx.CalendarCloud.read().katakana.size,0);assert.equal(app.ctx.CalendarCloud.writable,false);
+ await app.signin();assert.ok(app.ctx.CalendarCloud.read().katakana.has('2026-12-03'));assert.equal(app.writes,0);
+ await app.signin(null);assert.equal(app.ctx.CalendarCloud.read().katakana.size,0);assert.equal(app.ctx.CalendarCloud.writable,false);
+});
+test('check-ins save automatically and preserve other Firebase dates and fields',async()=>{
+ const app=setup({keep:'yes',stamps:{exercised:{'2026-12-02':true}},dailyCounts:{'2026-12-02':{katakana:7}}});await app.signin();
+ assert.equal(await app.ctx.CalendarCloud.checkin('exercised','2026-12-05'),true);assert.equal(app.data.stamps.exercised['2026-12-05'],true);assert.equal(app.data.stamps.exercised['2026-12-02'],true);assert.equal(app.data.keep,'yes');assert.equal(app.data.dailyCounts['2026-12-02'].katakana,7);
+ const writes=app.writes;await app.ctx.CalendarCloud.checkin('exercised','2026-12-05');assert.equal(app.writes,writes);
+});
+test('denied and offline writes do not produce device-only successes',async()=>{
+ const app=setup();await app.signin();app.deny(true);assert.equal(await app.ctx.CalendarCloud.checkin('exercised','2026-12-05'),false);assert.equal(app.ctx.CalendarCloud.read().exercised.size,0);assert.match(app.status.textContent,/access denied/);
+ app.deny(false);app.ctx.navigator.onLine=false;assert.equal(await app.ctx.CalendarCloud.checkin('exercised','2026-12-05'),false);assert.equal(app.writes,0);
+});
+test('server updates replace display data; cached and pending writes do not override confirmed Firebase state',async()=>{
+ const app=setup({stamps:{katakana:{'2026-12-02':true}}});await app.signin();
+ app.publish({stamps:{}},{fromCache:true,hasPendingWrites:false});assert.equal(app.ctx.CalendarCloud.read().katakana.size,1);
+ app.publish({stamps:{}});assert.equal(app.ctx.CalendarCloud.read().katakana.size,0);
+});
+test('other accounts cannot read or save owner data; capsules preserve opened rewards',async()=>{
+ const app=setup({capsules:{rewards:{ramen:{unlockedOn:'2026-12-01',openedOn:'2026-12-02'}},bestStreak:14,sushiWeeks:{}}});
+ await app.signin({uid:'other',email:'other@example.com',emailVerified:true});assert.equal(app.ctx.CalendarCloud.writable,false);assert.equal(await app.ctx.CalendarCloud.checkin('exercised','2026-12-05'),false);
+ await app.signin();assert.equal(await app.ctx.CalendarCloud.saveCapsules({bestStreak:7,rewards:{ramen:{unlockedOn:'2026-12-01',openedOn:null}},sushiWeeks:[]}),true);assert.equal(app.data.capsules.rewards.ramen.openedOn,'2026-12-02');assert.equal(app.data.capsules.bestStreak,14);
+});

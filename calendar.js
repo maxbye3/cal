@@ -37,6 +37,7 @@ const elements = Object.fromEntries(['monthLabel','calendarGrid','previousMonth'
 
   CHECKINS.forEach(({key, label, buttonLabel}) => {
     document.querySelector('#checkin-' + key).addEventListener('click', () => {
+      if (window.CALENDAR_FIREBASE_ONLY) { void window.CalendarCloud?.checkin(key, dateKey(new Date())); return; }
       const checkins = loadCheckins();
       const date = dateKey(new Date());
       if (checkins[key].has(date)) return;
@@ -59,7 +60,7 @@ const elements = Object.fromEntries(['monthLabel','calendarGrid','previousMonth'
     return Array.isArray(saved.earnedDays) ? saved.earnedDays.filter(date => typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date)) : [];
   }
 
-  function getCalendarCompletions() {
+  function getLocalCalendarCompletions() {
     const state = read('katakana-quest-progress-v1');
     state.days = state.days || {};
     state.listeningCompletedDays = Array.isArray(state.listeningCompletedDays) ? state.listeningCompletedDays : [];
@@ -117,12 +118,17 @@ const elements = Object.fromEntries(['monthLabel','calendarGrid','previousMonth'
     };
   }
 
+  function getCalendarCompletions() {
+    if (!window.CALENDAR_FIREBASE_ONLY) return getLocalCalendarCompletions();
+    return window.CalendarCloud?.read() || { ...Object.fromEntries(STAMP_TYPES.map(type => [type.key, new Set()])), dailyCounts: {}, kanjiStats: {} };
+  }
+
   function renderCalendarStats() {
     const completions = getCalendarCompletions();
     CHECKINS.forEach(({key, label, buttonLabel}) => {
       const button = document.querySelector('#checkin-' + key);
       const stamped = completions[key].has(dateKey(new Date()));
-      button.disabled = stamped;
+      button.disabled = stamped || Boolean(window.CALENDAR_FIREBASE_ONLY && !window.CalendarCloud?.writable);
       button.setAttribute('aria-pressed', String(stamped));
 
     });
@@ -130,7 +136,6 @@ const elements = Object.fromEntries(['monthLabel','calendarGrid','previousMonth'
   }
 
   function refreshCalendar() {
-    renderCalendarStats();
     renderCalendar();
   }
 
@@ -246,9 +251,11 @@ const elements = Object.fromEntries(['monthLabel','calendarGrid','previousMonth'
     weekDate = new Date(); calendarMonth = new Date(weekDate.getFullYear(), weekDate.getMonth(), 1); renderCalendar();
   });
 window.addEventListener('storage', refreshCalendar);
+window.addEventListener('calendar:cloud', refreshCalendar);
+window.addEventListener('calendar:cloud-status', () => CHECKINS.forEach(({key}) => { document.querySelector('#checkin-' + key).disabled = !window.CalendarCloud?.writable || getCalendarCompletions()[key].has(dateKey(new Date())); }));
 window.addEventListener('focus', refreshCalendar);
 window.addEventListener('gacha:calendar', () => document.querySelector('#gacha-collection').scrollIntoView({behavior:'smooth'}));
 window.setInterval(refreshCalendar, 60000);
-window.CalendarHistory = { read: getCalendarCompletions };
+window.CalendarHistory = { read: getCalendarCompletions, legacy: getLocalCalendarCompletions };
 renderCalendar();
 })();

@@ -1,52 +1,92 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js';
 import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
-import { getFirestore, doc, runTransaction, serverTimestamp } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
+import { getFirestore, doc, runTransaction, serverTimestamp, getDocFromServer, onSnapshot } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
 
 const app = initializeApp({apiKey:'AIzaSyAYu4teVOnU2Hzg_ImPRGxMIiCu7gMOwQg',authDomain:'maxbye-b0852.firebaseapp.com',projectId:'maxbye-b0852',storageBucket:'maxbye-b0852.firebasestorage.app',messagingSenderId:'57012876259',appId:'1:57012876259:web:c028eede6f0ddaa015a6d6'});
-const auth = getAuth(app);
-const db = getFirestore(app);
-const target = doc(db, 'calendar', 'calendar');
-const button = document.querySelector('#upload-calendar');
-const status = document.querySelector('#upload-status');
-let busy = false;
+const auth = getAuth(app), db = getFirestore(app), target = doc(db, 'calendar', 'calendar');
+const link = document.querySelector('#owner-login'), status = document.querySelector('#owner-status');
+const categories = ['aiInvestment','quietMoment','exercised','gettysburg','gettysburgComplete','burns','katakana','listening','kanji'];
+let data = {}, ready = false, busy = 0, generation = 0, unsubscribe;
 const owner = user => user?.email?.toLowerCase() === 'maxbye@gmail.com' && user.emailVerified;
-
-onAuthStateChanged(auth, () => { if (!busy) button.disabled = false; }, () => {
-  button.disabled = false;
-  status.textContent = 'Sign-in unavailable. Reload to retry.';
-});
-
-button.addEventListener('click', async () => {
-  if (busy) return;
-  if (!navigator.onLine) { status.textContent = 'Connect to the internet, then try again.'; return; }
-  busy = true;
-  button.disabled = true;
-  try {
-    let user = auth.currentUser;
-    if (!owner(user)) {
-      status.textContent = 'Sign in with maxbye@gmail.com.';
-      const provider = new GoogleAuthProvider();
-      provider.setCustomParameters({ prompt: 'select_account', login_hint: 'maxbye@gmail.com' });
-      user = (await signInWithPopup(auth, provider)).user;
-    }
-    if (!owner(user)) { status.textContent = 'Use the verified maxbye@gmail.com account.'; return; }
-    const snapshot = window.CalendarBackup.snapshot(window.CalendarHistory.read(), localStorage);
-    const count = Object.values(snapshot.stamps).reduce((sum, days) => sum + Object.keys(days).length, 0);
-    status.textContent = 'Uploading…';
-    await runTransaction(db, async transaction => {
-      const existing = await transaction.get(target);
-      const merged = window.CalendarBackup.merge(existing.data(), snapshot);
-      transaction.set(target, { ...merged, updatedAt: serverTimestamp() }, { merge: true });
+const emit = () => window.dispatchEvent(new Event('calendar:cloud'));
+const message = text => { status.textContent = text; };
+function renderStatus() {
+  document.body?.classList?.toggle('firebase-loading', !owner(auth.currentUser) || !ready);
+  message(!owner(auth.currentUser) ? 'Sign in to load your calendar.' : !navigator.onLine ? 'Offline — showing the last confirmed calendar.' : !ready ? 'Loading your calendar…' : busy ? 'Saving…' : 'Saved to Firebase.');
+}
+function showError(error) {
+  document.body?.classList?.toggle('firebase-loading', !owner(auth.currentUser) || !ready);
+  message(error.code === 'permission-denied' ? 'Firebase access denied. Check the calendar permissions for maxbye@gmail.com.' : 'Could not connect to Firebase. Your last confirmed calendar is unchanged. Click “I am max” to retry.');
+}
+function apply(value) { data = value || {}; ready = true; renderStatus(); emit(); }
+window.CalendarCloud = {
+  get loaded() { return owner(auth.currentUser) && ready; },
+  get writable() { return owner(auth.currentUser) && ready && navigator.onLine && !busy; },
+  read() {
+    return { ...Object.fromEntries(categories.map(key => [key,new Set(Object.entries(data.stamps?.[key] || {}).filter(([,earned]) => earned === true).map(([date]) => date))])), dailyCounts: data.dailyCounts || {}, kanjiStats: data.kanjiStats || {} };
+  },
+  capsules() {
+    const saved = data.capsules || {};
+    return { version: saved.version || 2, bestStreak: saved.bestStreak || 0, rewards: saved.rewards || {}, sushiWeeks: Array.isArray(saved.sushiWeeks) ? saved.sushiWeeks : Object.values(saved.sushiWeeks || {}) };
+  },
+  async checkin(category, date) {
+    if (!['aiInvestment','quietMoment','exercised'].includes(category) || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+    return write(current => current.stamps?.[category]?.[date] === true ? null : { stamps: { [category]: { [date]: true } } });
+  },
+  async saveCapsules(value) {
+    return write(current => {
+      const incoming = window.CalendarBackup.snapshot({ ...window.CalendarCloud.read(), dailyCounts: {} }, { getItem: () => JSON.stringify(value) });
+      const merged = window.CalendarBackup.merge(current, incoming).capsules;
+      merged.version = 2;
+      return JSON.stringify(current.capsules || {}) === JSON.stringify(merged) ? null : { capsules: merged };
     });
-    status.textContent = `Uploaded ${count} stamps to Firebase.`;
-  } catch (error) {
-    if (error.code === 'permission-denied') status.textContent = 'Upload blocked. Publish the calendar Firestore rule, then retry.';
-    else if (error.code === 'auth/popup-blocked') status.textContent = 'Allow the Google sign-in window, then retry.';
-    else if (error.code === 'auth/popup-closed-by-user' || error.code === 'auth/cancelled-popup-request') status.textContent = 'Sign-in cancelled. Tap Upload calendar to retry.';
-    else if (error.code === 'auth/unauthorized-domain') status.textContent = 'Add maxbye.co to Firebase Authentication’s authorized domains.';
-    else status.textContent = 'Upload failed. Your local calendar is kept. Try again.';
-  } finally {
-    busy = false;
-    button.disabled = false;
+  },
+};
+async function write(patch) {
+  if (!owner(auth.currentUser) || !ready || !navigator.onLine) { renderStatus(); return false; }
+  const token = generation, uid = auth.currentUser.uid;
+  busy++; renderStatus(); window.dispatchEvent(new Event('calendar:cloud-status'));
+  try {
+    await runTransaction(db, async transaction => {
+      const current = await transaction.get(target);
+      if (token !== generation || auth.currentUser?.uid !== uid || !owner(auth.currentUser)) throw new Error('Account changed');
+      const changes = patch(current.data() || {});
+      if (changes) transaction.set(target, { ...changes, updatedAt: serverTimestamp() }, { merge: true });
+    });
+    // Confirm against the server; device state never becomes a successful save by itself.
+    const confirmed = await getDocFromServer(target);
+    if (token !== generation) return false;
+    apply(confirmed.data());
+    return true;
+  } catch (error) { if (token === generation) showError(error); return false; }
+  finally { busy--; if (token === generation) { if (ready && !busy && navigator.onLine && status.textContent === 'Saving…') renderStatus(); window.dispatchEvent(new Event('calendar:cloud-status')); } }
+}
+async function connect(user) {
+  const token = ++generation;
+  unsubscribe?.(); unsubscribe = undefined; ready = false; data = {}; emit(); renderStatus();
+  if (!owner(user)) {
+    if (user) message('Sign in with your verified maxbye@gmail.com account.');
+    return;
   }
+  try {
+    let snapshot = await getDocFromServer(target);
+    if (token !== generation) return;
+    apply(snapshot.data());
+    unsubscribe = onSnapshot(target, { includeMetadataChanges: true }, snapshot => {
+      if (token !== generation || snapshot.metadata.hasPendingWrites || snapshot.metadata.fromCache) return;
+      apply(snapshot.data());
+    }, error => { if (token === generation) { ready = false; showError(error); emit(); } });
+  } catch (error) { if (token === generation) { ready = false; showError(error); emit(); } }
+}
+link.addEventListener('click', async event => {
+  event.preventDefault();
+  try {
+    if (owner(auth.currentUser)) { await connect(auth.currentUser); return; }
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account', login_hint: 'maxbye@gmail.com' });
+    await signInWithPopup(auth, provider);
+  } catch (error) { showError(error); }
 });
+onAuthStateChanged(auth, connect, error => { generation++; ready = false; data = {}; unsubscribe?.(); showError(error); emit(); });
+window.addEventListener('offline', () => { renderStatus(); emit(); });
+window.addEventListener('online', () => { void connect(auth.currentUser); });

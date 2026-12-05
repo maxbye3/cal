@@ -1,8 +1,8 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Calendar</title><link rel="icon" href="assets/dumbbell.svg"><link rel="stylesheet" href="katakana.css"><link rel="stylesheet" href="app-ui.css"><link rel="stylesheet" href="calendar.css?v=burns-week-1"></head><body><main class="app-shell"><div class="calendar-tools"><div class="checkin-buttons" aria-label="Daily check-ins">
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Calendar</title><link rel="icon" href="assets/dumbbell.svg"><link rel="stylesheet" href="katakana.css"><link rel="stylesheet" href="app-ui.css"><link rel="stylesheet" href="calendar.css?v=cloud-truth-1"></head><body class="firebase-loading"><main class="app-shell"><div class="calendar-tools"><div class="checkin-buttons" aria-label="Daily check-ins">
 <button id="checkin-aiInvestment" type="button" aria-label="AI investment" title="AI investment" aria-pressed="false"><span aria-hidden="true">🤖</span></button>
 <button id="checkin-quietMoment" type="button" aria-label="Quiet moment" title="Quiet moment" aria-pressed="false"><img src="assets/meditating-buddha.svg" alt="" width="32" height="32"></button>
 <button id="checkin-exercised" type="button" aria-label="Exercised" title="Exercised" aria-pressed="false"><img src="assets/dumbbell.svg" alt="" width="32" height="32"></button>
-</div><div class="calendar-upload"><button id="upload-calendar" class="text-button" type="button" disabled>Upload calendar</button><span id="upload-status" role="status" aria-live="polite"></span></div></div><p id="checkin-status" class="sr-only" role="status" aria-live="polite"></p>        <div class="calendar-card">
+</div><div class="calendar-upload"><a class="text-button go-learn" href="https://maxbye.co/japanese/">Go Learn</a></div></div><p id="checkin-status" class="sr-only" role="status" aria-live="polite"></p>        <div class="calendar-card">
           <div class="calendar-view-tools"><div class="calendar-view-switch" role="group" aria-label="Calendar view"><button id="month-view" type="button" aria-pressed="true">Month</button><button id="week-view" type="button" aria-pressed="false">Week</button></div><button id="calendar-today" type="button">Today</button></div>
           <div class="month-toolbar">
             <button class="icon-button" type="button" id="previous-month" aria-label="Previous month">←</button>
@@ -75,7 +75,7 @@
           
         </section>
 
-</main>    <div id="capsule-celebration" class="capsule-celebration" hidden>
+<footer class="owner-footer"><a href="#sign-in" id="owner-login">I am max</a><span id="owner-status" role="status" aria-live="polite">Sign in to load your calendar.</span></footer></main>    <div id="capsule-celebration" class="capsule-celebration" hidden>
       <div class="celebration-confetti" aria-hidden="true">
         <span style="--x:-145px;--y:-200px;--turn:-190deg"></span><span style="--x:130px;--y:-210px;--turn:240deg"></span>
         <span style="--x:-195px;--y:-95px;--turn:140deg"></span><span style="--x:185px;--y:-70px;--turn:-210deg"></span>
@@ -97,4 +97,4 @@
         <button id="celebration-view" class="primary-button" type="button">See it in Calendar ↗</button>
       </div>
     </div>
-<script src="practice-ui.js"></script><script src="sushi-rolls.js"></script><script src="gacha.js?v=burns-week-1"></script><script src="calendar.js?v=accuracy-1"></script><script src="calendar-backup.js?v=accuracy-1"></script><script type="module" src="firebase-calendar.js?v=1"></script></body></html>
+<script>window.CALENDAR_FIREBASE_ONLY = true;</script><script src="practice-ui.js"></script><script src="sushi-rolls.js"></script><script src="gacha.js?v=cloud-truth-1"></script><script src="calendar.js?v=cloud-truth-1"></script><script src="calendar-backup.js?v=accuracy-1"></script><script type="module" src="firebase-calendar.js?v=cloud-truth-1"></script></body></html>
