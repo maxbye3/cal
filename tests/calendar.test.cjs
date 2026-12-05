@@ -32,11 +32,31 @@ test('existing stamps and scores appear without rewriting practice history',()=>
  ['katakana-quest-gacha-v1','{"bestStreak":30}']]);
  const before=new Map(saved);const app=launch(saved);
  for(const key of ['katakana','listening','kanji','exercised','gettysburg'])assert.ok(app.completions()[key].has('2026-12-02'));
- assert.match(app.cell('2026-12-02').attributes['aria-label'],/12 correct out of 14/);
+ assert.doesNotMatch(app.cell('2026-12-02').attributes['aria-label'],/correct/);
+ app.nodes['week-view'].click();assert.match(app.cell('2026-12-02').attributes['aria-label'],/12 successful exercises/);app.nodes['month-view'].click();
  app.nodes['checkin-aiInvestment'].click();for(const [key,value] of before)assert.equal(saved.get(key),value);
  app.nodes['previous-month'].click();assert.equal(app.nodes['month-label'].textContent,'November 2026');app.nodes['next-month'].click();assert.equal(app.nodes['month-label'].textContent,'December 2026');
 });
 test('a failed save does not award a stamp; another tab preserves other check-ins',()=>{
  const app=launch();app.storage.setItem=()=>{throw Error('full');};app.nodes['checkin-exercised'].click();assert.equal(app.completions().exercised.size,0);assert.match(app.nodes['checkin-status'].textContent,/could not save/);
  const a=launch(),b=launch(a.saved);a.nodes['checkin-aiInvestment'].click();b.nodes['checkin-quietMoment'].click();a.nodes['checkin-exercised'].click();for(const key of keys)assert.equal(JSON.parse(a.saved.get('practice-checkins-v1'))[key].length,1);
+});
+
+const text=node=>String(node.textContent||'')+(node.children||[]).map(text).join(' ');
+test('week shows per-category successes and Burns words, including partial practice; month shows only earned stamps',()=>{
+ const saved=new Map([
+ ['katakana-quest-progress-v1',JSON.stringify({days:{'2026-12-03':{correct:4}},listeningDailyStats:{'2026-12-03':{previous:7,correct:8}},listeningSession:{date:'2026-12-03',answers:[{gotIt:true},{gotIt:false}]}})],
+ ['katakana-quest-kanji-v1',JSON.stringify({day:{date:'2026-12-03',answers:[{correct:true},{correct:true,assisted:true},{correct:false}],reviewAnswers:[{correct:true}]}})],
+ ['burns-activity-v1','{"2026-12-03":true}'],['burns-daily-words-v1','{"2026-12-03":{"a":12,"b":4}}']]);
+ const app=launch(saved);assert.doesNotMatch(text(app.cell('2026-12-03')),/words|correct/);
+ app.nodes['week-view'].click();assert.equal(app.nodes['calendar-grid'].children.length,7);
+ const cell=app.cell('2026-12-03');assert.match(text(cell),/16 words/);assert.match(text(cell),/4 correct/);assert.match(text(cell),/8 correct/);assert.match(text(cell),/2 correct/);assert.match(text(cell),/14 Japanese correct/);
+ app.nodes['next-month'].click();assert.ok(app.cell('2026-12-10'));assert.equal(app.nodes['next-month'].attributes['aria-label'],'Next week');
+ app.nodes['calendar-today'].click();assert.ok(app.cell('2026-12-03'));
+ app.nodes['month-view'].click();assert.equal(app.nodes['calendar-grid'].children.length,42);assert.doesNotMatch(text(app.cell('2026-12-03')),/words|correct/);
+});
+test('Gettysburg completion is a single permanent milestone on 5 December, independent of the current date',()=>{
+ const app=launch();assert.ok(app.completions().gettysburgComplete.has('2026-12-05'));
+ assert.match(app.cell('2026-12-05').attributes['aria-label'],/Gettysburg Address completed/);
+ app.clock.now=new Date(2026,11,6,12).getTime();app.events.focus();assert.equal(app.completions().gettysburgComplete.size,1);assert.ok(app.completions().gettysburgComplete.has('2026-12-05'));
 });

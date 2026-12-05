@@ -2,3 +2,29 @@ body { margin: 0; } .app-shell { padding: 24px 0; } .checkin-buttons { display:f
 .calendar-upload { display:flex; flex-wrap:wrap; align-items:center; gap:12px; font-size:14px; } .calendar-upload button { margin:0; min-height:44px; padding:10px 12px; border:1px solid var(--line); border-radius:7px; background:white; font-size:14px; } .calendar-upload [role="status"] { color:var(--muted); }
 
 .calendar-tools { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:16px; margin-bottom:24px; } .calendar-tools .checkin-buttons { margin-bottom:0; } .calendar-upload { max-width:100%; }
+.calendar-view-tools { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:20px; }
+.calendar-view-switch { display:flex; gap:4px; padding:4px; background:var(--paper-deep, #edf2f4); border-radius:9px; }
+.calendar-view-tools button { min-height:44px; padding:9px 18px; border:0; border-radius:6px; background:transparent; color:var(--ink); font-weight:700; cursor:pointer; }
+.calendar-view-tools button[aria-pressed="true"] { background:var(--teal); color:white; }
+#calendar-today { border:1px solid var(--line); }
+.month-toolbar h3 { margin:0; text-align:center; font-size:clamp(15px, 2.8vw, 22px); }
+.stamp-row { display:inline-flex; align-items:center; min-width:0; gap:8px; }
+.day-stamp img { display:block; width:100%; height:100%; object-fit:contain; }
+.stamp-burns, .stamp-gettysburgComplete { width:30px; height:30px; padding:0; border:0; background:transparent; }
+.calendar-legend > span { display:inline-flex; align-items:center; gap:6px; }
+.week-grid { grid-template-columns:repeat(7,minmax(0,1fr)); align-items:stretch; }
+.week-grid .day-cell { display:flex; flex-direction:column; gap:12px; padding:12px 8px; min-height:200px; }
+.week-grid .day-number { font-weight:700; line-height:1.5; font-size:12px; }
+.week-grid .day-stamps { display:flex; flex-direction:column; align-items:flex-start; gap:12px; margin:0; }
+.week-grid .stamp-row { flex-wrap:wrap; gap:4px; }
+.stamp-detail { font-size:11px; line-height:1.4; overflow-wrap:anywhere; }
+.week-total { margin:auto 0 0; padding-top:12px; border-top:1px solid var(--line); color:var(--teal-dark); font-size:11px; font-weight:700; line-height:1.5; }
+@media(max-width:700px) {
+ .week-grid { grid-template-columns:minmax(0,1fr); gap:8px; }
+ .week-grid .day-cell { min-height:88px; padding:14px; display:grid; grid-template-columns:minmax(0,85px) minmax(0,1fr); gap:12px; }
+ .week-grid .day-stamps { flex-direction:row; flex-wrap:wrap; gap:12px; }
+ .week-grid .stamp-row { flex-wrap:nowrap; }
+ .week-total { grid-column:2; margin:0; }
+}
+.week-grid .day-stamp { flex:0 0 28px; width:28px; height:28px; }
+.week-grid .stamp-burns, .week-grid .stamp-gettysburgComplete { flex-basis:32px; width:32px; height:32px; }

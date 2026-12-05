@@ -9,12 +9,16 @@ const read = key => { try { return JSON.parse(localStorage.getItem(key) || '{}')
   ];
   const STAMP_TYPES = [
     ...CHECKINS,
+    { key: 'burns', label: 'Burns practice', icon: 'assets/haggis.svg' },
+    { key: 'gettysburgComplete', label: 'Gettysburg Address completed', icon: 'assets/gettysburg-complete.svg' },
     { key: 'gettysburg', label: 'Gettysburg practice', symbol: '🎩' },
     { key: 'katakana', label: 'Katakana', symbol: 'カ' },
     { key: 'listening', label: 'Hard N5 listening', symbol: '♪' },
     { key: 'kanji', label: 'Everyday kanji', symbol: '漢' },
   ];
 let calendarMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+let calendarView = 'month';
+let weekDate = new Date();
 const elements = Object.fromEntries(['monthLabel','calendarGrid','previousMonth','nextMonth'].map(key => [key, document.getElementById(key.replace(/[A-Z]/g, c => '-'+c.toLowerCase()))]));
   function dateKey(date) {
     const year = date.getFullYear();
@@ -79,10 +83,27 @@ const elements = Object.fromEntries(['monthLabel','calendarGrid','previousMonth'
     } catch {
       // Katakana and listening stamps remain available if kanji storage cannot be read.
     }
+    const dailyCounts = {};
+    const count = value => Number.isSafeInteger(value) && value >= 0 ? value : 0;
+    function day(date) { return dailyCounts[date] ||= { katakana: 0, listening: 0, kanji: 0, burns: 0 }; }
+    Object.entries(state.days).forEach(([date, value]) => { day(date).katakana = count(value?.correct); });
+    Object.entries(state.listeningDailyStats || {}).forEach(([date, value]) => { day(date).listening = count(value?.correct); });
+    const session = state.listeningSession;
+    if (session?.date && Array.isArray(session.answers)) {
+      day(session.date).listening = count(state.listeningDailyStats?.[session.date]?.previous) + session.answers.filter(answer => answer?.gotIt).length;
+    }
+    Object.entries(kanjiStats).forEach(([date, value]) => { day(date).kanji = count(value?.correct); });
+    Object.entries(read('burns-daily-words-v1')).forEach(([date, attempts]) => {
+      if (attempts && typeof attempts === 'object') day(date).burns = Object.values(attempts).reduce((sum, value) => sum + count(value), 0);
+    });
     return {
       ...loadCheckins(),
       exercised: new Set([...loadCheckins().exercised, ...albumDays()]),
       gettysburg: window.PracticeUI.hats(),
+      burns: new Set(Object.keys(read('burns-activity-v1')).filter(date => /^\d{4}-\d{2}-\d{2}$/.test(date))),
+      // A dated, user-requested milestone; never moves with the viewer's clock.
+      gettysburgComplete: new Set(['2026-12-05']),
+      dailyCounts,
       katakana: new Set(Object.keys(state.days).filter((date) => state.days[date] && state.days[date].completed)),
       listening: new Set(state.listeningCompletedDays),
       kanji: new Set(kanjiDays.filter((date) => typeof date === 'string')),
@@ -111,12 +132,29 @@ const elements = Object.fromEntries(['monthLabel','calendarGrid','previousMonth'
     const year = calendarMonth.getFullYear();
     const month = calendarMonth.getMonth();
     const completions = getCalendarCompletions();
+    const weekly = calendarView === 'week';
     renderCalendarStats();
-    elements.monthLabel.textContent = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric' }).format(calendarMonth);
+    let start;
+    if (weekly) {
+      start = new Date(weekDate.getFullYear(), weekDate.getMonth(), weekDate.getDate());
+      start.setDate(start.getDate() - (start.getDay() + 6) % 7);
+      const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 6);
+      const format = date => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).format(date);
+      elements.monthLabel.textContent = format(start) + ' – ' + format(end);
+    } else {
+      const offset = (new Date(year, month, 1).getDay() + 6) % 7;
+      start = new Date(year, month, 1 - offset);
+      elements.monthLabel.textContent = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric' }).format(calendarMonth);
+    }
+    elements.previousMonth.setAttribute('aria-label', weekly ? 'Previous week' : 'Previous month');
+    elements.nextMonth.setAttribute('aria-label', weekly ? 'Next week' : 'Next month');
+    elements.calendarGrid.className = weekly ? 'calendar-grid week-grid' : 'calendar-grid';
+    document.querySelector('#weekday-row').hidden = weekly;
+    document.querySelector('#month-view').setAttribute('aria-pressed', String(!weekly));
+    document.querySelector('#week-view').setAttribute('aria-pressed', String(weekly));
     elements.calendarGrid.replaceChildren();
-    const startOffset = (new Date(year, month, 1).getDay() + 6) % 7;
-    for (let index = 0; index < 42; index += 1) {
-      const cellDate = new Date(year, month, index - startOffset + 1);
+    for (let index = 0; index < (weekly ? 7 : 42); index += 1) {
+      const cellDate = new Date(start.getFullYear(), start.getMonth(), start.getDate() + index);
       const key = dateKey(cellDate);
       const cell = document.createElement('div');
       cell.className = 'day-cell';
@@ -124,50 +162,80 @@ const elements = Object.fromEntries(['monthLabel','calendarGrid','previousMonth'
       cell.setAttribute('role', 'gridcell');
       const number = document.createElement('span');
       number.className = 'day-number';
-      number.textContent = String(cellDate.getDate());
+      number.textContent = weekly ? cellDate.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) : String(cellDate.getDate());
       cell.appendChild(number);
       const dateLabel = cellDate.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
-      if (cellDate.getMonth() !== month) {
+      if (!weekly && cellDate.getMonth() !== month) {
         cell.classList.add('is-outside');
         cell.setAttribute('aria-label', dateLabel);
       } else {
         if (key === dateKey(new Date())) cell.classList.add('is-today');
-        const earned = STAMP_TYPES.filter((type) => completions[type.key].has(key));
-        const kanjiStats = completions.kanjiStats[key];
-        const showKanjiScore = kanjiStats && Number.isInteger(kanjiStats.answered) && kanjiStats.answered > 10
-          && Number.isInteger(kanjiStats.correct) && kanjiStats.correct >= 0 && kanjiStats.correct <= kanjiStats.answered;
-        const label = dateLabel + (earned.length ? ', completed: ' + earned.map((type) =>
-          type.label + (type.key === 'kanji' && showKanjiScore
-            ? ': ' + kanjiStats.correct + ' correct out of ' + kanjiStats.answered + ' signs practised (including reviews, without revealing the meaning)' : '')).join(', ') : '');
+        const counts = completions.dailyCounts[key] || { katakana: 0, listening: 0, kanji: 0, burns: 0 };
+        // Partial successful practice is visible in week view before a full stamp is earned.
+        const earned = STAMP_TYPES.filter(type => completions[type.key].has(key) || weekly && counts[type.key] > 0);
+        const japanese = counts.katakana + counts.listening + counts.kanji;
+        const label = dateLabel + (earned.length ? ', ' + earned.map(type => type.label).join(', ') : '')
+          + (weekly ? `, Burns: ${counts.burns} words, Japanese: ${japanese} successful exercises` : '');
         cell.setAttribute('aria-label', label);
         cell.setAttribute('title', label);
         if (earned.length) {
           const stamps = document.createElement('div');
           stamps.className = 'day-stamps';
           stamps.setAttribute('aria-hidden', 'true');
-          earned.forEach((type) => {
+          earned.forEach(type => {
+            const row = document.createElement('span');
+            row.className = 'stamp-row';
             const stamp = document.createElement('span');
             stamp.className = 'day-stamp stamp-' + type.key;
             if (type.icon) {
               const icon = document.createElement('img');
-              icon.src = type.icon; icon.alt = ''; icon.width = 18; icon.height = 18;
+              icon.src = type.icon; icon.alt = ''; icon.width = 28; icon.height = 28;
               stamp.appendChild(icon);
             } else stamp.textContent = type.symbol;
-            if (type.key === 'kanji' && showKanjiScore) {
-              stamp.classList.add('has-score');
-              stamp.textContent += ' ' + kanjiStats.correct;
+            row.appendChild(stamp);
+            if (weekly) {
+              const detail = document.createElement('span');
+              detail.className = 'stamp-detail';
+              detail.textContent = type.key === 'burns' ? counts.burns + ' words'
+                : ['katakana', 'listening', 'kanji'].includes(type.key) ? counts[type.key] + ' correct' : type.label;
+              row.appendChild(detail);
             }
-            stamps.appendChild(stamp);
+            stamps.appendChild(row);
           });
           cell.appendChild(stamps);
+        }
+        if (weekly) {
+          const total = document.createElement('p');
+          total.className = 'week-total';
+          total.textContent = japanese + ' Japanese correct';
+          cell.appendChild(total);
         }
       }
       elements.calendarGrid.appendChild(cell);
     }
   }
 
-  elements.previousMonth.addEventListener('click', () => { calendarMonth = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() - 1, 1); renderCalendar(); });
-  elements.nextMonth.addEventListener('click', () => { calendarMonth = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + 1, 1); renderCalendar(); });
+  function navigate(direction) {
+    if (calendarView === 'week') weekDate = new Date(weekDate.getFullYear(), weekDate.getMonth(), weekDate.getDate() + direction * 7);
+    else calendarMonth = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + direction, 1);
+    renderCalendar();
+  }
+  elements.previousMonth.addEventListener('click', () => navigate(-1));
+  elements.nextMonth.addEventListener('click', () => navigate(1));
+  document.querySelector('#week-view').addEventListener('click', () => {
+    if (calendarView !== 'week') {
+      const now = new Date();
+      weekDate = calendarMonth.getFullYear() === now.getFullYear() && calendarMonth.getMonth() === now.getMonth() ? now : new Date(calendarMonth);
+    }
+    calendarView = 'week'; renderCalendar();
+  });
+  document.querySelector('#month-view').addEventListener('click', () => {
+    if (calendarView === 'week') calendarMonth = new Date(weekDate.getFullYear(), weekDate.getMonth(), 1);
+    calendarView = 'month'; renderCalendar();
+  });
+  document.querySelector('#calendar-today').addEventListener('click', () => {
+    weekDate = new Date(); calendarMonth = new Date(weekDate.getFullYear(), weekDate.getMonth(), 1); renderCalendar();
+  });
 window.addEventListener('storage', refreshCalendar);
 window.addEventListener('focus', refreshCalendar);
 window.addEventListener('gacha:calendar', () => document.querySelector('#gacha-collection').scrollIntoView({behavior:'smooth'}));

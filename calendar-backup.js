@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const categories = ['aiInvestment', 'quietMoment', 'exercised', 'gettysburg', 'katakana', 'listening', 'kanji'];
+  const categories = ['aiInvestment', 'quietMoment', 'exercised', 'gettysburg', 'burns', 'gettysburgComplete', 'katakana', 'listening', 'kanji'];
   const date = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)
     && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
   function reward(value) {
@@ -9,7 +9,7 @@
   }
   function snapshot(completions, storage) {
     const stamps = Object.fromEntries(categories.map(key => [key, Object.fromEntries(
-      [...completions[key]].filter(date).sort().map(day => [day, true])
+      [...(completions[key] || [])].filter(date).sort().map(day => [day, true])
     )]));
     const kanjiStats = {};
     for (const [day, value] of Object.entries(completions.kanjiStats || {})) {
@@ -31,7 +31,7 @@
         capsules.sushiWeeks[item.unlockedOn] = { ...item, rollIndex: value.rollIndex, legacy: value.legacy === true };
       }
     }
-    return { version: 1, stamps, kanjiStats, capsules };
+    return { version: 1, stamps, kanjiStats, dailyCounts: completions.dailyCounts || {}, capsules };
   }
   function mergeReward(previous, incoming) {
     if (!previous) return incoming;
@@ -46,6 +46,14 @@
     for (const [day, score] of Object.entries(incoming.kanjiStats)) {
       if (!kanjiStats[day] || score.answered > kanjiStats[day].answered) kanjiStats[day] = score;
     }
+    const dailyCounts = { ...previous?.dailyCounts };
+    for (const [day, counts] of Object.entries(incoming.dailyCounts || {})) {
+      if (!date(day)) continue;
+      dailyCounts[day] = { ...dailyCounts[day] };
+      for (const key of ['burns', 'katakana', 'listening', 'kanji']) {
+        if (Number.isSafeInteger(counts[key]) && counts[key] >= 0) dailyCounts[day][key] = Math.max(dailyCounts[day][key] || 0, counts[key]);
+      }
+    }
     const old = previous?.capsules || {};
     const capsules = { ...old,
       bestStreak: Math.max(Number.isSafeInteger(old.bestStreak) ? old.bestStreak : 0, incoming.capsules.bestStreak),
@@ -53,7 +61,7 @@
     for (const field of ['rewards', 'sushiWeeks']) {
       for (const [id, value] of Object.entries(incoming.capsules[field])) capsules[field][id] = mergeReward(capsules[field][id], value);
     }
-    return { version: 1, stamps, kanjiStats, capsules };
+    return { version: 1, stamps, kanjiStats, dailyCounts, capsules };
   }
   window.CalendarBackup = { snapshot, merge };
 })();

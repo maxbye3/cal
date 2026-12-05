@@ -1,19 +1,22 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Calendar</title><link rel="icon" href="assets/dumbbell.svg"><link rel="stylesheet" href="katakana.css"><link rel="stylesheet" href="app-ui.css"><link rel="stylesheet" href="calendar.css?v=upload-1"></head><body><main class="app-shell"><div class="calendar-tools"><div class="checkin-buttons" aria-label="Daily check-ins">
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Calendar</title><link rel="icon" href="assets/dumbbell.svg"><link rel="stylesheet" href="katakana.css"><link rel="stylesheet" href="app-ui.css"><link rel="stylesheet" href="calendar.css?v=burns-week-1"></head><body><main class="app-shell"><div class="calendar-tools"><div class="checkin-buttons" aria-label="Daily check-ins">
 <button id="checkin-aiInvestment" type="button" aria-label="AI investment" title="AI investment" aria-pressed="false"><span aria-hidden="true">🤖</span></button>
 <button id="checkin-quietMoment" type="button" aria-label="Quiet moment" title="Quiet moment" aria-pressed="false"><img src="assets/meditating-buddha.svg" alt="" width="32" height="32"></button>
 <button id="checkin-exercised" type="button" aria-label="Exercised" title="Exercised" aria-pressed="false"><img src="assets/dumbbell.svg" alt="" width="32" height="32"></button>
 </div><div class="calendar-upload"><button id="upload-calendar" class="text-button" type="button" disabled>Upload calendar</button><span id="upload-status" role="status" aria-live="polite"></span></div></div><p id="checkin-status" class="sr-only" role="status" aria-live="polite"></p>        <div class="calendar-card">
+          <div class="calendar-view-tools"><div class="calendar-view-switch" role="group" aria-label="Calendar view"><button id="month-view" type="button" aria-pressed="true">Month</button><button id="week-view" type="button" aria-pressed="false">Week</button></div><button id="calendar-today" type="button">Today</button></div>
           <div class="month-toolbar">
             <button class="icon-button" type="button" id="previous-month" aria-label="Previous month">←</button>
             <h3 id="month-label"></h3>
             <button class="icon-button" type="button" id="next-month" aria-label="Next month">→</button>
           </div>
-          <div class="weekday-row" aria-hidden="true"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
+          <div id="weekday-row" class="weekday-row" aria-hidden="true"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
           <div id="calendar-grid" class="calendar-grid" role="grid" aria-label="Practice calendar"></div>
           <div class="calendar-legend" aria-label="Calendar stamp key">
             <span><span class="day-stamp stamp-katakana" aria-hidden="true">カ</span> Katakana</span>
             <span><span class="day-stamp stamp-listening" aria-hidden="true">♪</span> Listening</span>
             <span><span class="day-stamp stamp-kanji" aria-hidden="true">漢</span> Kanji</span>
+            <span><img src="assets/haggis.svg" width="28" height="28" alt=""> Burns practice</span>
+            <span><img src="assets/gettysburg-complete.svg" width="28" height="28" alt=""> Gettysburg completed</span>
             <span>🎩 Gettysburg practice</span>
           <span><span class="day-stamp stamp-aiInvestment" aria-hidden="true">🤖</span> AI investment</span>
 <span><span class="day-stamp stamp-quietMoment" aria-hidden="true"><img src="assets/meditating-buddha.svg" alt="" width="18" height="18" /></span> Quiet moment</span>
@@ -94,4 +97,4 @@
         <button id="celebration-view" class="primary-button" type="button">See it in Calendar ↗</button>
       </div>
     </div>
-<script src="practice-ui.js"></script><script src="sushi-rolls.js"></script><script src="gacha.js"></script><script src="calendar.js?v=upload-1"></script><script src="calendar-backup.js?v=1"></script><script type="module" src="firebase-calendar.js?v=1"></script></body></html>
+<script src="practice-ui.js"></script><script src="sushi-rolls.js"></script><script src="gacha.js?v=burns-week-1"></script><script src="calendar.js?v=burns-week-1"></script><script src="calendar-backup.js?v=burns-week-1"></script><script type="module" src="firebase-calendar.js?v=1"></script></body></html>
