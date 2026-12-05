@@ -49,7 +49,12 @@
     const dailyCounts = { ...previous?.dailyCounts };
     for (const [day, counts] of Object.entries(incoming.dailyCounts || {})) {
       if (!date(day)) continue;
+      const accuracy = counts.katakanaAccuracy;
+      const previousAccuracy = dailyCounts[day]?.katakanaAccuracy;
       dailyCounts[day] = { ...dailyCounts[day] };
+      if (Number.isSafeInteger(accuracy?.attempted) && accuracy.attempted > 0 && Number.isSafeInteger(accuracy.correct) && accuracy.correct >= 0 && accuracy.correct <= accuracy.attempted && (!previousAccuracy || accuracy.attempted >= previousAccuracy.attempted)) {
+        dailyCounts[day].katakanaAccuracy = { correct: accuracy.correct, attempted: accuracy.attempted, partial: accuracy.partial === true };
+      }
       for (const key of ['burns', 'katakana', 'listening', 'kanji']) {
         if (Number.isSafeInteger(counts[key]) && counts[key] >= 0) dailyCounts[day][key] = Math.max(dailyCounts[day][key] || 0, counts[key]);
       }

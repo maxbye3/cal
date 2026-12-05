@@ -58,9 +58,9 @@ test('an older phone does not reduce a longer saved kanji score or reopen collec
 
 test('Scottish activity, completion milestone and daily counts are included in backup without losing earlier dates',()=>{
  const app=setup({user:owner});app.completions.burns=new Set(['2026-12-05']);app.completions.gettysburgComplete=new Set(['2026-12-05']);
- app.completions.dailyCounts={'2026-12-05':{burns:12,katakana:4,listening:3,kanji:2}};
+ app.completions.dailyCounts={'2026-12-05':{burns:12,katakana:4,listening:3,kanji:2,katakanaAccuracy:{correct:4,attempted:6,partial:false}}};
  const snapshot=app.context.CalendarBackup.snapshot(app.completions,{getItem:()=>null});
  const merged=app.context.CalendarBackup.merge({dailyCounts:{'2026-12-04':{burns:30},'2026-12-05':{burns:6}}},snapshot);
  assert.equal(merged.stamps.burns['2026-12-05'],true);assert.equal(merged.stamps.gettysburgComplete['2026-12-05'],true);
- assert.equal(merged.dailyCounts['2026-12-05'].burns,12);assert.equal(merged.dailyCounts['2026-12-04'].burns,30);
+ assert.equal(merged.dailyCounts['2026-12-05'].katakanaAccuracy.attempted,6);assert.equal(merged.dailyCounts['2026-12-05'].katakanaAccuracy.correct,4);assert.equal(merged.dailyCounts['2026-12-05'].burns,12);assert.equal(merged.dailyCounts['2026-12-04'].burns,30);
 });

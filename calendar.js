@@ -87,6 +87,12 @@ const elements = Object.fromEntries(['monthLabel','calendarGrid','previousMonth'
     const count = value => Number.isSafeInteger(value) && value >= 0 ? value : 0;
     function day(date) { return dailyCounts[date] ||= { katakana: null, listening: null, kanji: null, burns: 0 }; }
     Object.entries(state.days).forEach(([date, value]) => { day(date).katakana = Number.isSafeInteger(value?.correct) && value.correct >= 0 ? value.correct : null; });
+    Object.entries(state.days).forEach(([date, value]) => {
+      const score = value?.accuracy;
+      if (Number.isSafeInteger(score?.attempted) && score.attempted > 0 && Number.isSafeInteger(score.correct) && score.correct >= 0 && score.correct <= score.attempted) {
+        day(date).katakanaAccuracy = { correct: score.correct, attempted: score.attempted, partial: score.partial === true };
+      }
+    });
     Object.entries(state.listeningDailyStats || {}).forEach(([date, value]) => { day(date).listening = count(value?.correct); });
     const session = state.listeningSession;
     if (session?.date && Array.isArray(session.answers)) {
@@ -172,11 +178,13 @@ const elements = Object.fromEntries(['monthLabel','calendarGrid','previousMonth'
         if (key === dateKey(new Date())) cell.classList.add('is-today');
         const counts = completions.dailyCounts[key] || { katakana: null, listening: null, kanji: null, burns: 0 };
         // Partial successful practice is visible in week view before a full stamp is earned.
-        const earned = STAMP_TYPES.filter(type => completions[type.key].has(key) || weekly && counts[type.key] > 0);
+        const earned = STAMP_TYPES.filter(type => completions[type.key].has(key) || weekly && (counts[type.key] > 0 || type.key === 'katakana' && counts.katakanaAccuracy));
         const japanese = counts.katakana + counts.listening + counts.kanji;
         const missingCounts = ['katakana', 'listening', 'kanji'].some(category => completions[category].has(key) && counts[category] === null);
+        const accuracy = counts.katakanaAccuracy;
+        const accuracyText = accuracy ? Math.round(accuracy.correct / accuracy.attempted * 100) + '% · ' + accuracy.correct + '/' + accuracy.attempted + (accuracy.partial ? ' since update' : '') : 'Accuracy not saved';
         const label = dateLabel + (earned.length ? ', ' + earned.map(type => type.label).join(', ') : '')
-          + (weekly ? `, Burns: ${counts.burns} words, Japanese: ${japanese} successful exercises${missingCounts ? ", some historical counts were not saved" : ""}` : '');
+          + (weekly ? `, Burns: ${counts.burns} words, Katakana: ${accuracyText}, Japanese: ${japanese} successful exercises${missingCounts ? ", some historical counts were not saved" : ""}` : '');
         cell.setAttribute('aria-label', label);
         cell.setAttribute('title', label);
         if (earned.length) {
@@ -197,7 +205,7 @@ const elements = Object.fromEntries(['monthLabel','calendarGrid','previousMonth'
             if (weekly) {
               const detail = document.createElement('span');
               detail.className = 'stamp-detail';
-              detail.textContent = type.key === 'burns' ? counts.burns + ' words'
+              detail.textContent = type.key === 'katakana' ? accuracyText : type.key === 'burns' ? counts.burns + ' words'
                 : ['katakana', 'listening', 'kanji'].includes(type.key) ? counts[type.key] === null ? type.label + ' · count not saved' : counts[type.key] + ' correct' : type.label;
               row.appendChild(detail);
             }

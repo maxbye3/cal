@@ -50,7 +50,7 @@ test('week shows per-category successes and Burns words, including partial pract
  ['burns-activity-v1','{"2026-12-03":true}'],['burns-daily-words-v1','{"2026-12-03":{"a":12,"b":4}}']]);
  const app=launch(saved);assert.doesNotMatch(text(app.cell('2026-12-03')),/words|correct/);
  app.nodes['week-view'].click();assert.equal(app.nodes['calendar-grid'].children.length,7);
- const cell=app.cell('2026-12-03');assert.match(text(cell),/16 words/);assert.match(text(cell),/4 correct/);assert.match(text(cell),/8 correct/);assert.match(text(cell),/2 correct/);assert.match(text(cell),/14 Japanese correct/);
+ const cell=app.cell('2026-12-03');assert.match(text(cell),/16 words/);assert.match(text(cell),/Accuracy not saved/);assert.match(text(cell),/8 correct/);assert.match(text(cell),/2 correct/);assert.match(text(cell),/14 Japanese correct/);
  app.nodes['next-month'].click();assert.ok(app.cell('2026-12-10'));assert.equal(app.nodes['next-month'].attributes['aria-label'],'Next week');
  app.nodes['calendar-today'].click();assert.ok(app.cell('2026-12-03'));
  app.nodes['month-view'].click();assert.equal(app.nodes['calendar-grid'].children.length,42);assert.doesNotMatch(text(app.cell('2026-12-03')),/words|correct/);
@@ -66,4 +66,10 @@ test('historical stamps without recorded answer counts never invent zero success
  const app=launch(saved);app.nodes['week-view'].click();const label=text(app.cell('2026-12-03'));
  assert.match(label,/count not saved/);assert.doesNotMatch(label,/0 correct|0 Japanese correct/);
  assert.match(app.cell('2026-12-03').attributes['aria-label'],/historical counts were not saved/);
+});
+
+test('katakana week stamp shows accuracy and denominator, including all-wrong days; month stays icon-only',()=>{
+ const saved=new Map([['katakana-quest-progress-v1',JSON.stringify({days:{'2026-12-03':{completed:true,correct:10,accuracy:{correct:10,attempted:12,partial:false}},'2026-12-02':{correct:0,accuracy:{correct:0,attempted:3,partial:true}}}})]]);
+ const app=launch(saved);app.nodes['week-view'].click();assert.match(text(app.cell('2026-12-03')),/83% · 10\/12/);assert.doesNotMatch(text(app.cell('2026-12-03')),/10 correct/);assert.match(text(app.cell('2026-12-02')),/0% · 0\/3 since update/);
+ app.nodes['month-view'].click();assert.doesNotMatch(text(app.cell('2026-12-03')),/%|10\/12/);
 });
