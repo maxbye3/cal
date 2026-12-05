@@ -4,6 +4,7 @@ import { getFirestore, doc, runTransaction, serverTimestamp, getDocFromServer, o
 
 const app = initializeApp({apiKey:'AIzaSyAYu4teVOnU2Hzg_ImPRGxMIiCu7gMOwQg',authDomain:'maxbye-b0852.firebaseapp.com',projectId:'maxbye-b0852',storageBucket:'maxbye-b0852.firebasestorage.app',messagingSenderId:'57012876259',appId:'1:57012876259:web:c028eede6f0ddaa015a6d6'});
 const auth = getAuth(app), db = getFirestore(app), target = doc(db, 'calendar', 'calendar');
+const operations = new Set();
 const link = document.querySelector('#owner-login'), status = document.querySelector('#owner-status');
 const categories = ['aiInvestment','quietMoment','exercised','gettysburg','gettysburgComplete','burns','katakana','listening','kanji'];
 let data = {}, ready = false, busy = 0, generation = 0, unsubscribe;
@@ -31,10 +32,10 @@ window.CalendarCloud = {
   },
   async checkin(category, date) {
     if (!['aiInvestment','quietMoment','exercised'].includes(category) || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
-    return write(current => current.stamps?.[category]?.[date] === true ? null : { stamps: { [category]: { [date]: true } } });
+    return trackedWrite(current => current.stamps?.[category]?.[date] === true ? null : { stamps: { [category]: { [date]: true } } });
   },
   async saveCapsules(value) {
-    return write(current => {
+    return trackedWrite(current => {
       const incoming = window.CalendarBackup.snapshot({ ...window.CalendarCloud.read(), dailyCounts: {} }, { getItem: () => JSON.stringify(value) });
       const merged = window.CalendarBackup.merge(current, incoming).capsules;
       merged.version = 2;
@@ -42,6 +43,20 @@ window.CalendarCloud = {
     });
   },
 };
+function trackedWrite(patch) {
+  const operation = write(patch).catch(error => { showError(error); return false; });
+  operations.add(operation);
+  void operation.then(() => operations.delete(operation));
+  return operation;
+}
+const learn = document.querySelector('.go-learn');
+learn?.addEventListener('click', async event => {
+  if (!operations.size) return;
+  event.preventDefault();
+  let saved = true;
+  while (operations.size) saved = (await Promise.all([...operations])).every(Boolean) && saved;
+  if (saved) location.assign(learn.href);
+});
 async function write(patch) {
   if (!owner(auth.currentUser) || !ready || !navigator.onLine) { renderStatus(); return false; }
   const token = generation, uid = auth.currentUser.uid;

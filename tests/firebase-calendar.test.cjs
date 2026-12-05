@@ -8,7 +8,7 @@ function setup(initial={}){
  function merge(a,b){for(const [k,v]of Object.entries(b)){if(v&&typeof v==='object'&&!Array.isArray(v))a[k]=merge(a[k]&&typeof a[k]==='object'?a[k]:{},v);else a[k]=v;}return a;}
  const snapshot=()=>({data:()=>structuredClone(data),exists:()=>true,metadata:{fromCache:false,hasPendingWrites:false}});
  const ctx={console,Date,JSON,Set,Object,Promise,Error,Event:class{constructor(type){this.type=type;}},navigator:{onLine:true},
- document:{querySelector:s=>s==='#owner-login'?link:status},localStorage:{getItem:()=>'{"doNotImport":true}',setItem(){throw Error('Must not write local history');}},
+ document:{querySelector:s=>s==='.go-learn'?null:s==='#owner-login'?link:status},localStorage:{getItem:()=>'{"doNotImport":true}',setItem(){throw Error('Must not write local history');}},
  initializeApp:()=>({}),getAuth:()=>auth,getFirestore:()=>({}),doc:(_,...parts)=>{assert.deepEqual(parts,['calendar','calendar']);return {};},
  GoogleAuthProvider:class{setCustomParameters(){}},signInWithPopup:async()=>{},onAuthStateChanged:(_,fn)=>authCallback=fn,
  serverTimestamp:()=> 'now',getDocFromServer:async()=>{if(deny)throw {code:'permission-denied'};return snapshot();},
