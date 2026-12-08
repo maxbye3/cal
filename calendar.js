@@ -15,6 +15,7 @@ const read = key => { try { return JSON.parse(localStorage.getItem(key) || '{}')
     { key: 'katakana', label: 'Katakana', symbol: 'カ' },
     { key: 'listening', label: 'Hard N5 listening', symbol: '♪' },
     { key: 'kanji', label: 'Everyday kanji', symbol: '漢' },
+    { key: 'pomodoro', label: 'Pomodoro focus', icon: 'assets/tomato.svg' },
   ];
 let calendarMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
 let calendarView = 'month';
@@ -114,6 +115,7 @@ const elements = Object.fromEntries(['monthLabel','calendarGrid','previousMonth'
       katakana: new Set(Object.keys(state.days).filter((date) => state.days[date] && state.days[date].completed)),
       listening: new Set(state.listeningCompletedDays),
       kanji: new Set(kanjiDays.filter((date) => typeof date === 'string')),
+      pomodoro: new Set(),
       kanjiStats,
     };
   }
@@ -181,14 +183,19 @@ const elements = Object.fromEntries(['monthLabel','calendarGrid','previousMonth'
         cell.setAttribute('aria-label', dateLabel);
       } else {
         if (key === dateKey(new Date())) cell.classList.add('is-today');
-        const counts = completions.dailyCounts[key] || { katakana: null, listening: null, kanji: null, burns: 0 };
+        const counts = { katakana: null, listening: null, kanji: null, burns: 0, ...completions.dailyCounts[key] };
         // Partial successful practice is visible in week view before a full stamp is earned.
-        const earned = STAMP_TYPES.filter(type => completions[type.key].has(key) || weekly && (counts[type.key] > 0 || type.key === 'katakana' && counts.katakanaAccuracy));
+        const earned = STAMP_TYPES.filter(type => completions[type.key]?.has(key) || weekly && (counts[type.key] > 0 || type.key === 'katakana' && counts.katakanaAccuracy));
+        const focusMinutes = Number.isSafeInteger(counts.pomodoroMinutes) && counts.pomodoroMinutes > 0 ? counts.pomodoroMinutes : 0;
+        const focusHours = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 2 }).format(focusMinutes / 60);
+        const tomatoes = Math.floor(focusMinutes / 45);
+        const focusLabel = `${tomatoes} tomato${tomatoes === 1 ? '' : 'es'} · ${focusHours} focus hours`;
         const japanese = counts.katakana + counts.listening + counts.kanji;
         const missingCounts = ['katakana', 'listening', 'kanji'].some(category => completions[category].has(key) && counts[category] === null);
         const accuracy = counts.katakanaAccuracy;
         const accuracyText = accuracy ? Math.round(accuracy.correct / accuracy.attempted * 100) + '% · ' + accuracy.correct + '/' + accuracy.attempted + (accuracy.partial ? ' since update' : '') : 'Accuracy not saved';
         const label = dateLabel + (earned.length ? ', ' + earned.map(type => type.label).join(', ') : '')
+          + (earned.some(type => type.key === 'pomodoro') ? ', ' + focusLabel : '')
           + (weekly ? `, Burns: ${counts.burns} words, Katakana: ${accuracyText}, Japanese: ${japanese} successful exercises${missingCounts ? ", some historical counts were not saved" : ""}` : '');
         cell.setAttribute('aria-label', label);
         cell.setAttribute('title', label);
@@ -207,10 +214,10 @@ const elements = Object.fromEntries(['monthLabel','calendarGrid','previousMonth'
               stamp.appendChild(icon);
             } else stamp.textContent = type.symbol;
             row.appendChild(stamp);
-            if (weekly) {
+            if (weekly || type.key === 'pomodoro') {
               const detail = document.createElement('span');
-              detail.className = 'stamp-detail';
-              detail.textContent = type.key === 'katakana' ? accuracyText : type.key === 'burns' ? counts.burns + ' words'
+              detail.className = 'stamp-detail' + (type.key === 'pomodoro' ? ' pomodoro-detail' : '');
+              detail.textContent = type.key === 'pomodoro' ? (weekly ? focusLabel : focusHours + ' h') : type.key === 'katakana' ? accuracyText : type.key === 'burns' ? counts.burns + ' words'
                 : ['katakana', 'listening', 'kanji'].includes(type.key) ? counts[type.key] === null ? type.label + ' · count not saved' : counts[type.key] + ' correct' : type.label;
               row.appendChild(detail);
             }

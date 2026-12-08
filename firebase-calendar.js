@@ -6,7 +6,7 @@ const app = initializeApp({apiKey:'AIzaSyAYu4teVOnU2Hzg_ImPRGxMIiCu7gMOwQg',auth
 const auth = getAuth(app), db = getFirestore(app), target = doc(db, 'calendar', 'calendar');
 const operations = new Set();
 const link = document.querySelector('#owner-login'), status = document.querySelector('#owner-status');
-const categories = ['aiInvestment','quietMoment','exercised','gettysburg','gettysburgComplete','burns','katakana','listening','kanji'];
+const categories = ['aiInvestment','quietMoment','exercised','gettysburg','gettysburgComplete','burns','katakana','listening','kanji','pomodoro'];
 let data = {}, ready = false, busy = 0, generation = 0, unsubscribe;
 const owner = user => user?.email?.toLowerCase() === 'maxbye@gmail.com' && user.emailVerified;
 const emit = () => window.dispatchEvent(new Event('calendar:cloud'));

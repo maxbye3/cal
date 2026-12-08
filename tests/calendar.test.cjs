@@ -5,14 +5,14 @@ const vm = require('node:vm');
 const path = require('node:path');
 const root = path.resolve(__dirname, '..');
 const keys = ['aiInvestment', 'quietMoment', 'exercised'];
-function launch(saved = new Map(), clock = {now: new Date(2026, 11, 3, 12).getTime()}) {
+function launch(saved = new Map(), clock = {now: new Date(2026, 11, 3, 12).getTime()}, cloud = null) {
   const nodes = {};
   const node = () => ({children:[], attributes:{}, dataset:{}, style:{}, classList:{add(){}}, addEventListener(type,fn){this[type]=fn;}, setAttribute(k,v){this.attributes[k]=v;}, appendChild(n){this.children.push(n);}, replaceChildren(){this.children=[];}});
   for (const match of fs.readFileSync(path.join(root,'index.html'),'utf8').matchAll(/id="([^"]+)"/g)) nodes[match[1]]=node();
   const events={}; let completions;
   class Clock extends Date {constructor(...args){super(...(args.length?args:[clock.now]));}}
   const storage={getItem:k=>saved.get(k)||null,setItem:(k,v)=>saved.set(k,v)};
-  const window={PracticeUI:{hats(){const activity=JSON.parse(saved.get('gettysburg-activity-v1')||'{}'); return new Set(Object.keys(activity));}},PracticeGacha:{update(c){completions=c;}},addEventListener:(type,fn)=>events[type]=fn,setInterval(){}};
+  const window={CALENDAR_FIREBASE_ONLY:!!cloud,CalendarCloud:cloud,PracticeUI:{hats(){const activity=JSON.parse(saved.get('gettysburg-activity-v1')||'{}'); return new Set(Object.keys(activity));}},PracticeGacha:{update(c){completions=c;}},addEventListener:(type,fn)=>events[type]=fn,setInterval(){}};
   vm.runInNewContext(fs.readFileSync(path.join(root,'calendar.js'),'utf8'),{Date:Clock,Intl,localStorage:storage,window,document:{getElementById:id=>nodes[id],querySelector:s=>nodes[s.slice(1)],createElement:node}});
   return {nodes,saved,events,clock,storage,completions:()=>completions,cell:date=>nodes['calendar-grid'].children.find(c=>c.dataset.date===date)};
 }
@@ -72,4 +72,16 @@ test('katakana week stamp shows accuracy and denominator, including all-wrong da
  const saved=new Map([['katakana-quest-progress-v1',JSON.stringify({days:{'2026-12-03':{completed:true,correct:10,accuracy:{correct:10,attempted:12,partial:false}},'2026-12-02':{correct:0,accuracy:{correct:0,attempted:3,partial:true}}}})]]);
  const app=launch(saved);app.nodes['week-view'].click();assert.match(text(app.cell('2026-12-03')),/83% · 10\/12/);assert.doesNotMatch(text(app.cell('2026-12-03')),/10 correct/);assert.match(text(app.cell('2026-12-02')),/0% · 0\/3 since update/);
  app.nodes['month-view'].click();assert.doesNotMatch(text(app.cell('2026-12-03')),/%|10\/12/);
+});
+
+test('Firebase tomatoes show focus hours in month and full counts in week without disturbing practice stamps',()=>{
+ const data=Object.fromEntries(['aiInvestment','quietMoment','exercised','gettysburg','gettysburgComplete','burns','katakana','listening','kanji','pomodoro'].map(key=>[key,new Set()]));
+ data.pomodoro.add('2026-12-03');data.kanji.add('2026-12-03');
+ data.dailyCounts={'2026-12-03':{pomodoroMinutes:135,pomodoroCycles:2,kanji:10}};data.kanjiStats={};
+ const app=launch(new Map(),undefined,{read:()=>data,writable:true});
+ assert.match(text(app.cell('2026-12-03')),/2.25 h/);
+ assert.match(app.cell('2026-12-03').attributes['aria-label'],/3 tomatoes · 2.25 focus hours/);
+ assert.match(app.cell('2026-12-03').attributes['aria-label'],/Everyday kanji/);
+ app.nodes['week-view'].click();assert.match(text(app.cell('2026-12-03')),/3 tomatoes · 2.25 focus hours/);
+ assert.match(text(app.cell('2026-12-03')),/10 correct/);assert.doesNotMatch(text(app.cell('2026-12-03')),/NaN/);
 });

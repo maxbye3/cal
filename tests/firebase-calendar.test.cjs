@@ -44,3 +44,11 @@ test('other accounts cannot read or save owner data; capsules preserve opened re
  await app.signin({uid:'other',email:'other@example.com',emailVerified:true});assert.equal(app.ctx.CalendarCloud.writable,false);assert.equal(await app.ctx.CalendarCloud.checkin('exercised','2026-12-05'),false);
  await app.signin();assert.equal(await app.ctx.CalendarCloud.saveCapsules({bestStreak:7,rewards:{ramen:{unlockedOn:'2026-12-01',openedOn:null}},sushiWeeks:[]}),true);assert.equal(app.data.capsules.rewards.ramen.openedOn,'2026-12-02');assert.equal(app.data.capsules.bestStreak,14);
 });
+
+test('Firebase Pomodoro stamps and counts load and survive unrelated check-ins',async()=>{
+ const app=setup({stamps:{pomodoro:{'2026-12-08':true}},dailyCounts:{'2026-12-08':{pomodoroMinutes:90,pomodoroCycles:1}},pomodoroSessions:{one:{workMinutes:45}}});
+ await app.signin();assert.ok(app.ctx.CalendarCloud.read().pomodoro.has('2026-12-08'));
+ await app.ctx.CalendarCloud.checkin('exercised','2026-12-08');
+ assert.equal(app.data.dailyCounts['2026-12-08'].pomodoroMinutes,90);assert.equal(app.data.pomodoroSessions.one.workMinutes,45);
+ assert.ok(app.ctx.CalendarCloud.read().pomodoro.has('2026-12-08'));
+});

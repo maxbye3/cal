@@ -1,8 +1,8 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Calendar</title><link rel="icon" href="assets/dumbbell.svg"><link rel="stylesheet" href="katakana.css"><link rel="stylesheet" href="app-ui.css"><link rel="stylesheet" href="calendar.css?v=cloud-truth-1"></head><body class="firebase-loading"><main class="app-shell"><div class="calendar-tools"><div class="checkin-buttons" aria-label="Daily check-ins">
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Calendar</title><link rel="icon" href="assets/dumbbell.svg"><link rel="stylesheet" href="katakana.css"><link rel="stylesheet" href="app-ui.css"><link rel="stylesheet" href="calendar.css?v=pomodoro-1"></head><body class="firebase-loading"><main class="app-shell"><div class="calendar-tools"><div class="checkin-buttons" aria-label="Daily check-ins">
 <button id="checkin-aiInvestment" type="button" aria-label="AI investment" title="AI investment" aria-pressed="false"><span aria-hidden="true">🤖</span></button>
 <button id="checkin-quietMoment" type="button" aria-label="Quiet moment" title="Quiet moment" aria-pressed="false"><img src="assets/meditating-buddha.svg" alt="" width="32" height="32"></button>
 <button id="checkin-exercised" type="button" aria-label="Exercised" title="Exercised" aria-pressed="false"><img src="assets/dumbbell.svg" alt="" width="32" height="32"></button>
-</div><div class="calendar-upload"><a class="text-button go-learn" href="https://maxbye.co/japanese/">Go Learn</a></div></div><p id="checkin-status" class="sr-only" role="status" aria-live="polite"></p>        <div class="calendar-card">
+</div><div class="calendar-upload"><a class="text-button go-learn" href="https://maxbye.co/japanese/">Go Learn</a><a class="text-button go-learn" href="https://maxbye.co/pomodoro/">Pomodoro</a></div></div><p id="checkin-status" class="sr-only" role="status" aria-live="polite"></p>        <div class="calendar-card">
           <div class="calendar-view-tools"><div class="calendar-view-switch" role="group" aria-label="Calendar view"><button id="month-view" type="button" aria-pressed="true">Month</button><button id="week-view" type="button" aria-pressed="false">Week</button></div><button id="calendar-today" type="button">Today</button></div>
           <div class="month-toolbar">
             <button class="icon-button" type="button" id="previous-month" aria-label="Previous month">←</button>
@@ -12,6 +12,7 @@
           <div id="weekday-row" class="weekday-row" aria-hidden="true"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
           <div id="calendar-grid" class="calendar-grid" role="grid" aria-label="Practice calendar"></div>
           <div class="calendar-legend" aria-label="Calendar stamp key">
+            <span><img src="assets/tomato.svg" width="28" height="28" alt=""> Pomodoro · focus hours</span>
             <span><span class="day-stamp stamp-katakana" aria-hidden="true">カ</span> Katakana</span>
             <span><span class="day-stamp stamp-listening" aria-hidden="true">♪</span> Listening</span>
             <span><span class="day-stamp stamp-kanji" aria-hidden="true">漢</span> Kanji</span>
@@ -97,4 +98,4 @@
         <button id="celebration-view" class="primary-button" type="button">See it in Calendar ↗</button>
       </div>
     </div>
-<script>window.CALENDAR_FIREBASE_ONLY = true;</script><script src="practice-ui.js"></script><script src="sushi-rolls.js"></script><script src="gacha.js?v=cloud-truth-1"></script><script src="calendar.js?v=cloud-truth-1"></script><script src="calendar-backup.js?v=accuracy-1"></script><script type="module" src="firebase-calendar.js?v=cloud-truth-2"></script></body></html>
+<script>window.CALENDAR_FIREBASE_ONLY = true;</script><script src="practice-ui.js"></script><script src="sushi-rolls.js"></script><script src="gacha.js?v=cloud-truth-1"></script><script src="calendar.js?v=pomodoro-1"></script><script src="calendar-backup.js?v=accuracy-1"></script><script type="module" src="firebase-calendar.js?v=pomodoro-1"></script></body></html>
