@@ -70,3 +70,10 @@ body { margin: 0; } .app-shell { padding: 24px 0; } .checkin-buttons { display:f
 
 .stamp-flossing { color:#3b788d; background:#e7f4f9; }
 .stamp-creatine { color:#9c5273; background:#faeaf2; }
+
+button.day-stamp { padding:0; font-family:inherit; cursor:pointer; }
+button.day-stamp:hover { outline:2px solid var(--teal); outline-offset:2px; }
+button.day-stamp:focus-visible { outline:3px solid var(--teal); outline-offset:3px; }
+button.day-stamp:disabled { cursor:default; opacity:.6; }
+.stamp-help { margin:0 0 16px; color:var(--muted); font-size:12px; }
+button.day-stamp { position:relative; z-index:2; }

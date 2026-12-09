@@ -205,11 +205,26 @@ const elements = Object.fromEntries(['monthLabel','calendarGrid','previousMonth'
         if (earned.length) {
           const stamps = document.createElement('div');
           stamps.className = 'day-stamps';
-          stamps.setAttribute('aria-hidden', 'true');
+
           earned.forEach(type => {
             const row = document.createElement('span');
             row.className = 'stamp-row';
-            const stamp = document.createElement('span');
+            const removable = CHECKINS.some(item => item.key === type.key) && window.CALENDAR_FIREBASE_ONLY;
+            const stamp = document.createElement(removable ? 'button' : 'span');
+            if (removable) {
+              stamp.type = 'button';
+              stamp.disabled = !window.CalendarCloud?.writable;
+              stamp.setAttribute('aria-label', 'Remove ' + type.label + ' stamp for ' + dateLabel);
+              stamp.setAttribute('title', 'Remove ' + type.label + ' stamp');
+              stamp.addEventListener('click', async () => {
+                stamp.disabled = true;
+                const saved = await window.CalendarCloud.undoCheckin(type.key, key);
+                document.querySelector('#checkin-status').textContent = saved
+                  ? type.label + ' stamp removed for ' + dateLabel + '.'
+                  : 'Could not remove the stamp. Please try again.';
+                refreshCalendar();
+              });
+            } else stamp.setAttribute('aria-hidden', 'true');
             stamp.className = 'day-stamp stamp-' + type.key;
             if (type.icon) {
               const icon = document.createElement('img');

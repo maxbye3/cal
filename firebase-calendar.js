@@ -44,6 +44,11 @@ window.CalendarCloud = {
     if (!['aiInvestment','quietMoment','exercised','countries','flossing','creatine'].includes(category) || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
     return trackedWrite(current => current.stamps?.[category]?.[date] === true ? null : { stamps: { [category]: { [date]: true } } });
   },
+  async undoCheckin(category, date) {
+    if (!['aiInvestment','quietMoment','exercised','countries','flossing','creatine'].includes(category) || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+    return trackedWrite(current => current.stamps?.[category]?.[date] === true
+      ? { stamps: { [category]: { [date]: false } } } : null);
+  },
   async saveCapsules(value) {
     return trackedWrite(current => {
       const incoming = window.CalendarBackup.snapshot({ ...window.CalendarCloud.read(), dailyCounts: {} }, { getItem: () => JSON.stringify(value) });

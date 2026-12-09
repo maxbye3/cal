@@ -100,3 +100,17 @@ for (const category of ['flossing','creatine']) test(category+' saves once and r
  app.deny(true);assert.equal(await app.ctx.CalendarCloud.checkin(category,'2026-12-10'),false);
  assert.equal(app.ctx.CalendarCloud.read()[category].has('2026-12-10'),false);
 });
+
+for (const category of ['aiInvestment','quietMoment','exercised','countries','flossing','creatine']) test('undo '+category+' affects only the selected date and survives reload',async()=>{
+ const initial={stamps:{[category]:{'2026-12-08':true,'2026-12-09':true},kanji:{'2026-12-08':true}},dailyCounts:{'2026-12-08':{kanji:12}},journalEntries:{'2026-12-08':'Keep me'},capsules:{bestStreak:7}};
+ const app=setup(initial);await app.signin();
+ app.deny(true);assert.equal(await app.ctx.CalendarCloud.undoCheckin(category,'2026-12-08'),false);assert.ok(app.ctx.CalendarCloud.read()[category].has('2026-12-08'));
+ app.deny(false);assert.equal(await app.ctx.CalendarCloud.undoCheckin(category,'2026-12-08'),true);
+ assert.equal(app.ctx.CalendarCloud.read()[category].has('2026-12-08'),false);
+ assert.ok(app.ctx.CalendarCloud.read()[category].has('2026-12-09'));
+ assert.equal(app.data.dailyCounts['2026-12-08'].kanji,12);assert.equal(app.data.journalEntries['2026-12-08'],'Keep me');assert.equal(app.data.capsules.bestStreak,7);
+ const reloaded=setup(app.data);await reloaded.signin();assert.equal(reloaded.ctx.CalendarCloud.read()[category].has('2026-12-08'),false);
+ assert.equal(await app.ctx.CalendarCloud.undoCheckin('kanji','2026-12-08'),false);
+ assert.equal(await app.ctx.CalendarCloud.checkin(category,'2026-12-08'),true);
+ assert.ok(app.ctx.CalendarCloud.read()[category].has('2026-12-08'));
+});
