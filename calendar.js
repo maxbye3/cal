@@ -18,6 +18,7 @@ const read = key => { try { return JSON.parse(localStorage.getItem(key) || '{}')
     { key: 'katakana', label: 'Katakana', symbol: 'カ' },
     { key: 'listening', label: 'Hard N5 listening', symbol: '♪' },
     { key: 'kanji', label: 'Everyday kanji', symbol: '漢' },
+    { key: 'todo', label: 'Tasks completed', icon: 'assets/checklist.svg' },
     { key: 'pomodoro', label: 'Pomodoro focus', icon: 'assets/tomato.svg' },
   ];
 let calendarMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
@@ -176,10 +177,10 @@ const elements = Object.fromEntries(['monthLabel','calendarGrid','previousMonth'
       stamp.appendChild(icon);
     } else stamp.textContent = type.symbol;
     row.appendChild(stamp);
-    if (weekly || type.key === 'pomodoro') {
+    if (weekly || type.key === 'pomodoro' || type.key === 'todo') {
       const detail = document.createElement('span');
       detail.className = 'stamp-detail' + (type.key === 'pomodoro' ? ' pomodoro-detail' : '');
-      detail.textContent = type.key === 'pomodoro' ? (weekly ? focusLabel : focusHours + ' h') : type.key === 'katakana' ? accuracyText : type.key === 'burns' ? counts.burns + ' words'
+      detail.textContent = type.key === 'todo' ? (weekly ? counts.todo + (counts.todo === 1 ? ' task completed' : ' tasks completed') : String(counts.todo)) : type.key === 'pomodoro' ? (weekly ? focusLabel : focusHours + ' h') : type.key === 'katakana' ? accuracyText : type.key === 'burns' ? counts.burns + ' words'
         : ['katakana', 'listening', 'kanji'].includes(type.key) ? counts[type.key] === null ? type.label + ' · count not saved' : counts[type.key] + ' correct' : type.label;
       row.appendChild(detail);
     }
@@ -240,6 +241,7 @@ const elements = Object.fromEntries(['monthLabel','calendarGrid','previousMonth'
         const accuracy = counts.katakanaAccuracy;
         const accuracyText = accuracy ? Math.round(accuracy.correct / accuracy.attempted * 100) + '% · ' + accuracy.correct + '/' + accuracy.attempted + (accuracy.partial ? ' since update' : '') : 'Accuracy not saved';
         const label = dateLabel + (earned.length ? ', ' + earned.map(type => type.label).join(', ') : '')
+          + (earned.some(type => type.key === 'todo') ? ', ' + counts.todo + (counts.todo === 1 ? ' task completed' : ' tasks completed') : '')
           + (earned.some(type => type.key === 'pomodoro') ? ', ' + focusLabel : '')
           + (weekly ? `, Burns: ${counts.burns} words, Katakana: ${accuracyText}, Japanese: ${japanese} successful exercises${missingCounts ? ", some historical counts were not saved" : ""}` : '');
         cell.setAttribute('aria-label', label);

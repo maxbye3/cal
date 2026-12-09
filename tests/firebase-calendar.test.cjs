@@ -3,21 +3,21 @@ const root=path.resolve(__dirname,'..');
 const owner={uid:'max',email:'maxbye@gmail.com',emailVerified:true};
 const settle=async()=>{for(let i=0;i<8;i++)await new Promise(r=>setImmediate(r));};
 function setup(initial={}){
- let data=structuredClone(initial),authCallback,snapshotCallback,deny=false,writes=0;
+ let data=structuredClone(initial),authCallback,snapshotCallback,todoCallback,deny=false,writes=0;
  const auth={currentUser:null},events={};const link={addEventListener(_,fn){this.click=fn;}},status={textContent:''};
  function merge(a,b){for(const [k,v]of Object.entries(b)){if(v&&typeof v==='object'&&!Array.isArray(v))a[k]=merge(a[k]&&typeof a[k]==='object'?a[k]:{},v);else a[k]=v;}return a;}
  const snapshot=()=>({data:()=>structuredClone(data),exists:()=>true,metadata:{fromCache:false,hasPendingWrites:false}});
  const ctx={console,Date,JSON,Set,Object,Promise,Error,Event:class{constructor(type){this.type=type;}},navigator:{onLine:true},
  document:{querySelector:s=>s==='.go-learn'?null:s==='#owner-login'?link:status},localStorage:{getItem:()=>'{"doNotImport":true}',setItem(){throw Error('Must not write local history');}},
- initializeApp:()=>({}),getAuth:()=>auth,getFirestore:()=>({}),doc:(_,...parts)=>{assert.deepEqual(parts,['calendar','calendar']);return {};},
+ initializeApp:()=>({}),getAuth:()=>auth,getFirestore:()=>({}),doc:(_,...parts)=>{assert.ok(JSON.stringify(parts)==='["calendar","calendar"]'||JSON.stringify(parts)==='["sharedTodos","tasks"]');return parts;},
  GoogleAuthProvider:class{setCustomParameters(){}},signInWithPopup:async()=>{},onAuthStateChanged:(_,fn)=>authCallback=fn,
  serverTimestamp:()=> 'now',getDocFromServer:async()=>{if(deny)throw {code:'permission-denied'};return snapshot();},
- onSnapshot:(_,opts,fn)=>{snapshotCallback=fn;return ()=>snapshotCallback=null;},
+ onSnapshot:(ref,opts,fn)=>{if(ref[0]==='sharedTodos'){todoCallback=fn;return ()=>todoCallback=null;}snapshotCallback=fn;return ()=>snapshotCallback=null;},
  runTransaction:async(_,fn)=>{if(deny)throw {code:'permission-denied'};await fn({get:async()=>snapshot(),set:(_,patch)=>{merge(data,patch);writes++;}});},
  addEventListener:(type,fn)=>{events[type]=fn;},dispatchEvent(){},
  };
  ctx.window=ctx;vm.createContext(ctx);vm.runInContext(fs.readFileSync(path.join(root,'calendar-backup.js'),'utf8'),ctx);vm.runInContext(fs.readFileSync(path.join(root,'firebase-calendar.js'),'utf8').replace(/^import .*;\n/gm,''),ctx);
- return {ctx,link,status,get data(){return data;},get writes(){return writes;},async signin(user=owner){auth.currentUser=user;await authCallback(user);await settle();},deny(value){deny=value;},publish(value,metadata={fromCache:false,hasPendingWrites:false}){data=value;snapshotCallback?.({...snapshot(),metadata});},async click(){await link.click({preventDefault(){}});},events};
+ return {ctx,link,status,get data(){return data;},get writes(){return writes;},async signin(user=owner){auth.currentUser=user;await authCallback(user);await settle();},deny(value){deny=value;},publish(value,metadata={fromCache:false,hasPendingWrites:false}){data=value;snapshotCallback?.({...snapshot(),metadata});},async click(){await link.click({preventDefault(){}});},events,publishTasks(items,metadata={fromCache:false,hasPendingWrites:false}){todoCallback?.({data:()=>({items}),metadata});}};
 }
 test('signed out is empty, owner loads Firebase exactly, stale local history is never imported',async()=>{
  const app=setup({stamps:{katakana:{'2026-12-03':true}},dailyCounts:{'2026-12-03':{katakana:10}}});
@@ -113,4 +113,15 @@ for (const category of ['aiInvestment','quietMoment','exercised','countries','fl
  assert.equal(await app.ctx.CalendarCloud.undoCheckin('kanji','2026-12-08'),false);
  assert.equal(await app.ctx.CalendarCloud.checkin(category,'2026-12-08'),true);
  assert.ok(app.ctx.CalendarCloud.read()[category].has('2026-12-08'));
+});
+
+test('to-do counts follow confirmed dated completions, update on uncheck, and clear on sign-out',async()=>{
+ const app=setup({stamps:{flossing:{'2026-12-08':true}},dailyCounts:{'2026-12-08':{kanji:5}}});await app.signin();
+ const tasks=[{done:true,completedAt:'2026-12-08T12:00:00Z'},{done:true,completedAt:'2026-12-08T13:00:00Z',section:'archive'},{done:false,completedAt:'2026-12-08T14:00:00Z'},{done:true},{done:true,completedAt:'invalid'}];
+ app.publishTasks(tasks);assert.equal(app.ctx.CalendarCloud.read().dailyCounts['2026-12-08'].todo,2);assert.ok(app.ctx.CalendarCloud.read().todo.has('2026-12-08'));assert.equal(app.ctx.CalendarCloud.read().dailyCounts['2026-12-08'].kanji,5);assert.equal(app.writes,0);
+ app.publishTasks([],{fromCache:true,hasPendingWrites:false});assert.equal(app.ctx.CalendarCloud.read().todo.size,1);
+ app.publishTasks([],{fromCache:false,hasPendingWrites:true});assert.equal(app.ctx.CalendarCloud.read().todo.size,1);
+ app.publishTasks(tasks.slice(1));assert.equal(app.ctx.CalendarCloud.read().dailyCounts['2026-12-08'].todo,1);
+ app.publishTasks([]);assert.equal(app.ctx.CalendarCloud.read().todo.size,0);assert.equal(app.ctx.CalendarCloud.read().dailyCounts['2026-12-08'].todo,undefined);
+ app.publishTasks(tasks);await app.signin(null);assert.equal(app.ctx.CalendarCloud.read().todo.size,0);
 });

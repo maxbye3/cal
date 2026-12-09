@@ -7,6 +7,7 @@ const auth = getAuth(app), db = getFirestore(app), target = doc(db, 'calendar', 
 const operations = new Set();
 const link = document.querySelector('#owner-login'), status = document.querySelector('#owner-status');
 const categories = ['aiInvestment','quietMoment','exercised','countries','flossing','creatine','gettysburg','gettysburgComplete','burns','katakana','listening','kanji','pomodoro'];
+let todoCounts = {}, unsubscribeTodos;
 let data = {}, ready = false, busy = 0, generation = 0, unsubscribe;
 const owner = user => user?.email?.toLowerCase() === 'maxbye@gmail.com' && user.emailVerified;
 const emit = () => window.dispatchEvent(new Event('calendar:cloud'));
@@ -24,7 +25,9 @@ window.CalendarCloud = {
   get loaded() { return owner(auth.currentUser) && ready; },
   get writable() { return owner(auth.currentUser) && ready && navigator.onLine && !busy; },
   read() {
-    return { ...Object.fromEntries(categories.map(key => [key,new Set(Object.entries(data.stamps?.[key] || {}).filter(([,earned]) => earned === true).map(([date]) => date))])), dailyCounts: data.dailyCounts || {}, kanjiStats: data.kanjiStats || {} };
+    const dailyCounts = {...data.dailyCounts};
+    for (const [date, count] of Object.entries(todoCounts)) dailyCounts[date] = {...dailyCounts[date], todo: count};
+    return { todo: new Set(Object.keys(todoCounts)), ...Object.fromEntries(categories.map(key => [key,new Set(Object.entries(data.stamps?.[key] || {}).filter(([,earned]) => earned === true).map(([date]) => date))])), dailyCounts, kanjiStats: data.kanjiStats || {} };
   },
   entries() { return data.journalEntries || {}; },
   async saveEntry(date, text, expected = '') {
@@ -93,7 +96,7 @@ async function write(patch) {
 }
 async function connect(user) {
   const token = ++generation;
-  unsubscribe?.(); unsubscribe = undefined; ready = false; data = {}; emit(); renderStatus();
+  unsubscribe?.(); unsubscribe = undefined; unsubscribeTodos?.(); unsubscribeTodos = undefined; todoCounts = {}; ready = false; data = {}; emit(); renderStatus();
   if (!owner(user)) {
     if (user) message('Sign in with your verified maxbye@gmail.com account.');
     return;
@@ -102,6 +105,26 @@ async function connect(user) {
     let snapshot = await getDocFromServer(target);
     if (token !== generation) return;
     apply(snapshot.data());
+    unsubscribeTodos = onSnapshot(doc(db, 'sharedTodos', 'tasks'), { includeMetadataChanges: true }, snapshot => {
+      if (token !== generation || snapshot.metadata.hasPendingWrites || snapshot.metadata.fromCache) return;
+      todoCounts = {};
+      const items = snapshot.data()?.items;
+      for (const task of Array.isArray(items) ? items : []) {
+        if (task?.done !== true || typeof task.completedAt !== 'string' || !Number.isFinite(Date.parse(task.completedAt))) continue;
+        const completed = new Date(task.completedAt);
+        const date = `${completed.getFullYear()}-${String(completed.getMonth() + 1).padStart(2, '0')}-${String(completed.getDate()).padStart(2, '0')}`;
+        todoCounts[date] = (todoCounts[date] || 0) + 1;
+      }
+      const status = document.querySelector('#todo-status');
+      if (status) status.textContent = '';
+      emit();
+    }, () => {
+      if (token !== generation) return;
+      todoCounts = {};
+      const status = document.querySelector('#todo-status');
+      if (status) status.textContent = 'Could not load completed tasks. Reconnect to try again.';
+      emit();
+    });
     unsubscribe = onSnapshot(target, { includeMetadataChanges: true }, snapshot => {
       if (token !== generation || snapshot.metadata.hasPendingWrites || snapshot.metadata.fromCache) return;
       apply(snapshot.data());
@@ -117,6 +140,6 @@ link.addEventListener('click', async event => {
     await signInWithPopup(auth, provider);
   } catch (error) { showError(error); }
 });
-onAuthStateChanged(auth, connect, error => { generation++; ready = false; data = {}; unsubscribe?.(); showError(error); emit(); });
+onAuthStateChanged(auth, connect, error => { generation++; ready = false; data = {}; todoCounts = {}; unsubscribeTodos?.(); unsubscribe?.(); showError(error); emit(); });
 window.addEventListener('offline', () => { renderStatus(); emit(); });
 window.addEventListener('online', () => { void connect(auth.currentUser); });
