@@ -214,7 +214,7 @@
     const initialUpdate = !hasUpdated;
     state = load();
     const today = dayNumber(dateKey());
-    const dates = [...new Set([...completions.katakana, ...completions.listening, ...completions.kanji, ...(completions.gettysburg || []), ...(completions.burns || []), ...(completions.gettysburgComplete || []), ...(completions.aiInvestment || []), ...(completions.quietMoment || []), ...(completions.exercised || [])])]
+    const dates = [...new Set([...completions.katakana, ...completions.listening, ...completions.kanji, ...(completions.gettysburg || []), ...(completions.burns || []), ...(completions.gettysburgComplete || []), ...(completions.aiInvestment || []), ...(completions.quietMoment || []), ...(completions.exercised || []), ...(completions.countries || [])])]
       .filter((key) => dayNumber(key) !== null && dayNumber(key) <= today).sort();
     const earnedWeeks = new Set(state.sushiWeeks.map((reward) => reward.unlockedOn));
     let run = 0;

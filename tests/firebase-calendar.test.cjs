@@ -52,3 +52,22 @@ test('Firebase Pomodoro stamps and counts load and survive unrelated check-ins',
  assert.equal(app.data.dailyCounts['2026-12-08'].pomodoroMinutes,90);assert.equal(app.data.pomodoroSessions.one.workMinutes,45);
  assert.ok(app.ctx.CalendarCloud.read().pomodoro.has('2026-12-08'));
 });
+
+test('Countries saves once, reloads from Firebase, and preserves existing stamps and capsules',async()=>{
+ const app=setup({stamps:{quietMoment:{'2026-12-08':true},exercised:{'2026-12-08':true}},capsules:{bestStreak:3}});
+ assert.equal(await app.ctx.CalendarCloud.checkin('countries','2026-12-08'),false);
+ await app.signin();
+ assert.equal(await app.ctx.CalendarCloud.checkin('countries','2026-12-08'),true);
+ assert.ok(app.ctx.CalendarCloud.read().countries.has('2026-12-08'));
+ assert.equal(app.data.stamps.quietMoment['2026-12-08'],true);
+ assert.equal(app.data.stamps.exercised['2026-12-08'],true);
+ assert.equal(app.data.capsules.bestStreak,3);
+ const writes=app.writes;
+ await app.ctx.CalendarCloud.checkin('countries','2026-12-08');
+ assert.equal(app.writes,writes);
+ const reloaded=setup(app.data);await reloaded.signin();
+ assert.ok(reloaded.ctx.CalendarCloud.read().countries.has('2026-12-08'));
+ app.deny(true);
+ assert.equal(await app.ctx.CalendarCloud.checkin('countries','2026-12-09'),false);
+ assert.equal(app.ctx.CalendarCloud.read().countries.has('2026-12-09'),false);
+});

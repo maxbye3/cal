@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const categories = ['aiInvestment', 'quietMoment', 'exercised', 'gettysburg', 'burns', 'gettysburgComplete', 'katakana', 'listening', 'kanji'];
+  const categories = ['aiInvestment', 'quietMoment', 'exercised', 'countries', 'gettysburg', 'burns', 'gettysburgComplete', 'katakana', 'listening', 'kanji'];
   const date = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)
     && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
   function reward(value) {
