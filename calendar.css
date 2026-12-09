@@ -59,3 +59,11 @@ body { margin: 0; } .app-shell { padding: 24px 0; } .checkin-buttons { display:f
 #journal-combined p, #journal-status { font-size:14px; color:var(--muted); }
 #journal-compilation { min-height:320px !important; }
 @media(max-width:700px) { .week-grid .journal-day { grid-column:1 / -1; } }
+
+/* Keep all daily controls and app shortcuts together, including on phones. */
+.calendar-tools { display:grid; grid-template-columns:repeat(6,minmax(0,64px)); justify-content:start; gap:clamp(6px,2vw,12px); }
+.calendar-tools .checkin-buttons, .calendar-tools .calendar-upload { display:contents; }
+.calendar-tools .checkin-buttons button, .calendar-tools .calendar-upload .go-learn { box-sizing:border-box; display:grid; place-items:center; width:100%; height:auto; min-width:0; min-height:44px; aspect-ratio:1; margin:0; padding:6px; border:1px solid var(--line); border-radius:12px; background:white; color:var(--teal-dark); font-size:28px; text-decoration:none; }
+.calendar-tools .checkin-buttons button:disabled { background:#d8eee7; border-color:var(--teal); }
+.calendar-tools img { display:block; width:28px; height:28px; }
+.calendar-tools a:focus-visible { outline:2px solid var(--teal); outline-offset:3px; }
