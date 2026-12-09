@@ -86,11 +86,20 @@
     decorate(cell, date, sunday) {
       const button = document.createElement('button'); button.type = 'button'; button.className = 'journal-day';
       const hasEntry = Boolean(entries()[date]?.trim());
-      button.textContent = sunday ? 'Combined entries' : hasEntry ? 'View entry' : 'Daily entry';
       button.setAttribute('aria-label', `${sunday ? 'Combine earlier entries' : 'Open daily entry'} for ${date}`);
       button.addEventListener('click', () => open(date));
       cell.appendChild(button);
-      cell.addEventListener('click', event => { if (event.target === cell || !event.target.closest('button')) open(date); });
+      if (hasEntry) {
+        let stamps = cell.querySelector('.day-stamps');
+        if (!stamps) {
+          stamps = document.createElement('div'); stamps.className = 'day-stamps';
+          stamps.setAttribute('aria-hidden', 'true'); cell.appendChild(stamps);
+        }
+        const stamp = document.createElement('span'); stamp.className = 'day-stamp stamp-journal';
+        const icon = document.createElement('img'); icon.src = 'assets/journal.svg'; icon.alt = ''; icon.width = 28; icon.height = 28;
+        stamp.appendChild(icon); stamps.appendChild(stamp);
+        button.setAttribute('aria-label', `Saved entry for ${date}${sunday ? '; combine earlier entries' : ''}`);
+      }
     },
   };
 })();
