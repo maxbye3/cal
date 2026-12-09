@@ -7,6 +7,9 @@
   const combine = (values, until) => Object.keys(values).filter(date => /^\d{4}-\d{2}-\d{2}$/.test(date) && date < until && typeof values[date] === 'string' && values[date].trim()).sort()
     .map(date => `${date}\n${values[date]}`).join('\n\n');
   const canEdit = () => window.CalendarCloud?.loaded === true;
+  function stamps() {
+    if (selected) window.CalendarHistory?.renderDayStamps(selected, $('journal-stamps'));
+  }
   function combined() {
     if (!selected) return;
     const sunday = new Date(selected + 'T12:00:00').getDay() === 0;
@@ -48,7 +51,7 @@
     input.value = baseline;
     $('journal-title').textContent = new Date(date + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
     status.textContent = canEdit() ? 'Changes save automatically.' : '';
-    combined(); permission(); dialog.showModal();
+    stamps(); combined(); permission(); dialog.showModal();
     if ($('journal-combined').hidden) input.focus();
   }
   function close() {
@@ -79,8 +82,9 @@
     if (!selected) return;
     if (!canEdit()) { clearTimeout(timer); dialog.close(); selected = undefined; input.value = ''; $('journal-compilation').value = ''; return; }
     if (!saving && input.value === baseline) input.value = baseline = entries()[selected] || '';
-    combined(); permission();
+    stamps(); combined(); permission();
   });
+  window.addEventListener('calendar:cloud-status', stamps);
   window.CalendarJournal = {
     combine,
     decorate(cell, date, sunday) {

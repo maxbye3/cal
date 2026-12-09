@@ -77,3 +77,8 @@ button.day-stamp:focus-visible { outline:3px solid var(--teal); outline-offset:3
 button.day-stamp:disabled { cursor:default; opacity:.6; }
 .stamp-help { margin:0 0 16px; color:var(--muted); font-size:12px; }
 button.day-stamp { position:relative; z-index:2; }
+
+#journal-stamps { gap:14px; margin:0 0 24px; }
+#journal-stamps .stamp-row { flex-wrap:wrap; max-width:100%; }
+#journal-stamps .day-stamp { flex:0 0 28px; width:28px; height:28px; }
+#journal-dialog #journal-stamps button.day-stamp { min-height:28px; padding:0; border:2px solid currentColor; border-radius:50%; }

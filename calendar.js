@@ -144,6 +144,48 @@ const elements = Object.fromEntries(['monthLabel','calendarGrid','previousMonth'
     renderCalendar();
   }
 
+  function stampRow(type, key, dateLabel, weekly, counts) {
+    const focusMinutes = Number.isSafeInteger(counts.pomodoroMinutes) && counts.pomodoroMinutes > 0 ? counts.pomodoroMinutes : 0;
+    const focusHours = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 2 }).format(focusMinutes / 60);
+    const tomatoes = Math.floor(focusMinutes / 45);
+    const focusLabel = `${tomatoes} tomato${tomatoes === 1 ? '' : 'es'} · ${focusHours} focus hours`;
+    const accuracy = counts.katakanaAccuracy;
+    const accuracyText = accuracy ? Math.round(accuracy.correct / accuracy.attempted * 100) + '% · ' + accuracy.correct + '/' + accuracy.attempted + (accuracy.partial ? ' since update' : '') : 'Accuracy not saved';
+    const row = document.createElement('span');
+    row.className = 'stamp-row';
+    const removable = CHECKINS.some(item => item.key === type.key) && window.CALENDAR_FIREBASE_ONLY;
+    const stamp = document.createElement(removable ? 'button' : 'span');
+    if (removable) {
+      stamp.type = 'button';
+      stamp.disabled = !window.CalendarCloud?.writable;
+      stamp.setAttribute('aria-label', 'Remove ' + type.label + ' stamp for ' + dateLabel);
+      stamp.setAttribute('title', 'Remove ' + type.label + ' stamp');
+      stamp.addEventListener('click', async () => {
+        stamp.disabled = true;
+        const saved = await window.CalendarCloud.undoCheckin(type.key, key);
+        document.querySelector('#checkin-status').textContent = saved
+          ? type.label + ' stamp removed for ' + dateLabel + '.'
+          : 'Could not remove the stamp. Please try again.';
+        refreshCalendar();
+      });
+    } else stamp.setAttribute('aria-hidden', 'true');
+    stamp.className = 'day-stamp stamp-' + type.key;
+    if (type.icon) {
+      const icon = document.createElement('img');
+      icon.src = type.icon; icon.alt = ''; icon.width = 28; icon.height = 28;
+      stamp.appendChild(icon);
+    } else stamp.textContent = type.symbol;
+    row.appendChild(stamp);
+    if (weekly || type.key === 'pomodoro') {
+      const detail = document.createElement('span');
+      detail.className = 'stamp-detail' + (type.key === 'pomodoro' ? ' pomodoro-detail' : '');
+      detail.textContent = type.key === 'pomodoro' ? (weekly ? focusLabel : focusHours + ' h') : type.key === 'katakana' ? accuracyText : type.key === 'burns' ? counts.burns + ' words'
+        : ['katakana', 'listening', 'kanji'].includes(type.key) ? counts[type.key] === null ? type.label + ' · count not saved' : counts[type.key] + ' correct' : type.label;
+      row.appendChild(detail);
+    }
+    return row;
+  }
+
   function renderCalendar() {
     const year = calendarMonth.getFullYear();
     const month = calendarMonth.getMonth();
@@ -207,38 +249,7 @@ const elements = Object.fromEntries(['monthLabel','calendarGrid','previousMonth'
           stamps.className = 'day-stamps';
 
           earned.forEach(type => {
-            const row = document.createElement('span');
-            row.className = 'stamp-row';
-            const removable = CHECKINS.some(item => item.key === type.key) && window.CALENDAR_FIREBASE_ONLY;
-            const stamp = document.createElement(removable ? 'button' : 'span');
-            if (removable) {
-              stamp.type = 'button';
-              stamp.disabled = !window.CalendarCloud?.writable;
-              stamp.setAttribute('aria-label', 'Remove ' + type.label + ' stamp for ' + dateLabel);
-              stamp.setAttribute('title', 'Remove ' + type.label + ' stamp');
-              stamp.addEventListener('click', async () => {
-                stamp.disabled = true;
-                const saved = await window.CalendarCloud.undoCheckin(type.key, key);
-                document.querySelector('#checkin-status').textContent = saved
-                  ? type.label + ' stamp removed for ' + dateLabel + '.'
-                  : 'Could not remove the stamp. Please try again.';
-                refreshCalendar();
-              });
-            } else stamp.setAttribute('aria-hidden', 'true');
-            stamp.className = 'day-stamp stamp-' + type.key;
-            if (type.icon) {
-              const icon = document.createElement('img');
-              icon.src = type.icon; icon.alt = ''; icon.width = 28; icon.height = 28;
-              stamp.appendChild(icon);
-            } else stamp.textContent = type.symbol;
-            row.appendChild(stamp);
-            if (weekly || type.key === 'pomodoro') {
-              const detail = document.createElement('span');
-              detail.className = 'stamp-detail' + (type.key === 'pomodoro' ? ' pomodoro-detail' : '');
-              detail.textContent = type.key === 'pomodoro' ? (weekly ? focusLabel : focusHours + ' h') : type.key === 'katakana' ? accuracyText : type.key === 'burns' ? counts.burns + ' words'
-                : ['katakana', 'listening', 'kanji'].includes(type.key) ? counts[type.key] === null ? type.label + ' · count not saved' : counts[type.key] + ' correct' : type.label;
-              row.appendChild(detail);
-            }
+            const row = stampRow(type, key, dateLabel, weekly, counts);
             stamps.appendChild(row);
           });
           cell.appendChild(stamps);
@@ -282,6 +293,15 @@ window.addEventListener('calendar:cloud-status', () => CHECKINS.forEach(({key}) 
 window.addEventListener('focus', refreshCalendar);
 window.addEventListener('gacha:calendar', () => document.querySelector('#gacha-collection').scrollIntoView({behavior:'smooth'}));
 window.setInterval(refreshCalendar, 60000);
-window.CalendarHistory = { read: getCalendarCompletions, legacy: getLocalCalendarCompletions };
+window.CalendarHistory = { read: getCalendarCompletions, legacy: getLocalCalendarCompletions, renderDayStamps(key, container) {
+  const completions = getCalendarCompletions();
+  const counts = {katakana:null, listening:null, kanji:null, burns:0, ...completions.dailyCounts[key]};
+  const types = STAMP_TYPES.filter(type => completions[type.key]?.has(key) || counts[type.key] > 0 || type.key === 'katakana' && counts.katakanaAccuracy);
+  if (window.CalendarCloud?.entries?.()[key]?.trim()) types.push({key:'journal', label:'Daily entry', icon:'assets/journal.svg'});
+  const dateLabel = new Date(key + 'T12:00:00').toLocaleDateString('en-GB', {day:'numeric', month:'long', year:'numeric'});
+  container.replaceChildren();
+  types.forEach(type => container.appendChild(stampRow(type, key, dateLabel, true, counts)));
+  if (!types.length) container.textContent = 'No stamps earned yet.';
+} };
 renderCalendar();
 })();

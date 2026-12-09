@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Calendar</title><link rel="icon" href="assets/dumbbell.svg"><link rel="stylesheet" href="katakana.css"><link rel="stylesheet" href="app-ui.css"><link rel="stylesheet" href="calendar.css?v=undo-1"></head><body class="firebase-loading"><main class="app-shell"><div class="calendar-tools"><div class="checkin-buttons" aria-label="Daily check-ins">
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Calendar</title><link rel="icon" href="assets/dumbbell.svg"><link rel="stylesheet" href="katakana.css"><link rel="stylesheet" href="app-ui.css"><link rel="stylesheet" href="calendar.css?v=day-stamps-1"></head><body class="firebase-loading"><main class="app-shell"><div class="calendar-tools"><div class="checkin-buttons" aria-label="Daily check-ins">
 <button id="checkin-aiInvestment" type="button" aria-label="AI investment" title="AI investment" aria-pressed="false"><span aria-hidden="true">🤖</span></button>
 <button id="checkin-quietMoment" type="button" aria-label="Quiet moment" title="Quiet moment" aria-pressed="false"><img src="assets/meditating-buddha.svg" alt="" width="32" height="32"></button>
 <button id="checkin-exercised" type="button" aria-label="Exercised" title="Exercised" aria-pressed="false"><img src="assets/dumbbell.svg" alt="" width="32" height="32"></button>
@@ -86,6 +86,7 @@
 <dialog id="journal-dialog" aria-labelledby="journal-title">
   <div class="journal-heading"><h2 id="journal-title"></h2><button id="journal-close" type="button" aria-label="Close entry">×</button></div>
   <section id="journal-combined" hidden><h3>All earlier entries</h3><p>Combined in date order. Your original entries stay on their dates.</p><textarea id="journal-compilation" aria-label="Combined earlier entries" readonly></textarea><button id="journal-download" type="button">Download combined entry</button></section>
+  <div id="journal-stamps" class="day-stamps" role="group" aria-label="Stamps for this day"></div>
   <label for="journal-text">Daily entry</label><textarea id="journal-text" maxlength="50000" placeholder="What happened today?"></textarea>
   <p id="journal-status" role="status" aria-live="polite"></p><button id="journal-save" type="button" hidden>Retry save</button>
 </dialog>
@@ -111,4 +112,4 @@
         <button id="celebration-view" class="primary-button" type="button">See it in Calendar ↗</button>
       </div>
     </div>
-<script>window.CALENDAR_FIREBASE_ONLY = true;</script><script src="practice-ui.js"></script><script src="sushi-rolls.js"></script><script src="gacha.js?v=undo-1"></script><script src="journal.js?v=journal-stamp-1"></script><script src="calendar.js?v=undo-1"></script><script src="calendar-backup.js?v=undo-1"></script><script type="module" src="firebase-calendar.js?v=undo-1"></script></body></html>
+<script>window.CALENDAR_FIREBASE_ONLY = true;</script><script src="practice-ui.js"></script><script src="sushi-rolls.js"></script><script src="gacha.js?v=day-stamps-1"></script><script src="journal.js?v=day-stamps-1"></script><script src="calendar.js?v=day-stamps-1"></script><script src="calendar-backup.js?v=day-stamps-1"></script><script type="module" src="firebase-calendar.js?v=day-stamps-1"></script></body></html>
