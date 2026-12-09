@@ -71,3 +71,21 @@ test('Countries saves once, reloads from Firebase, and preserves existing stamps
  assert.equal(await app.ctx.CalendarCloud.checkin('countries','2026-12-09'),false);
  assert.equal(app.ctx.CalendarCloud.read().countries.has('2026-12-09'),false);
 });
+
+test('journal entries require owner sign-in, persist exactly, and preserve other calendar data',async()=>{
+ const app=setup({journalEntries:{'2026-12-01':'First'},capsules:{bestStreak:4}});
+ assert.equal(await app.ctx.CalendarCloud.saveEntry('2026-12-02','Second'),false);
+ await app.signin({uid:'other',email:'other@example.com',emailVerified:true});
+ assert.equal(await app.ctx.CalendarCloud.saveEntry('2026-12-02','Second'),false);
+ await app.signin();
+ assert.equal(await app.ctx.CalendarCloud.saveEntry('2026-12-02','Second'),true);
+ assert.equal(app.ctx.CalendarCloud.entries()['2026-12-02'],'Second');
+ assert.equal(app.data.journalEntries['2026-12-01'],'First');assert.equal(app.data.capsules.bestStreak,4);
+ assert.equal(await app.ctx.CalendarCloud.saveEntry('2026-12-02','Edited','Second'),true);
+ assert.equal(await app.ctx.CalendarCloud.saveEntry('2026-12-02','Stale edit','Second'),false);
+ assert.equal(app.data.journalEntries['2026-12-02'],'Edited');
+ const reload=setup(app.data);await reload.signin();assert.equal(reload.ctx.CalendarCloud.entries()['2026-12-02'],'Edited');
+ app.deny(true);assert.equal(await app.ctx.CalendarCloud.saveEntry('2026-12-02','Denied','Edited'),false);
+ assert.equal(app.ctx.CalendarCloud.entries()['2026-12-02'],'Edited');
+ app.deny(false);app.ctx.navigator.onLine=false;assert.equal(await app.ctx.CalendarCloud.saveEntry('2026-12-02','Offline','Edited'),false);
+});

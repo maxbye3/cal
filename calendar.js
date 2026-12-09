@@ -233,6 +233,7 @@ const elements = Object.fromEntries(['monthLabel','calendarGrid','previousMonth'
           cell.appendChild(total);
         }
       }
+      if (window.CalendarJournal) window.CalendarJournal.decorate(cell, key, cellDate.getDay() === 0);
       elements.calendarGrid.appendChild(cell);
     }
   }

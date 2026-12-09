@@ -38,3 +38,9 @@ Client checks complement these server rules; they do not replace them. Real owne
 **Month** shows stamps only. **Week** runs Monday–Sunday and shows Burns words, Katakana accuracy (for example **83% · 10/12**), listening and kanji successes, and the Japanese daily total. On phones the week stacks vertically. Arrows navigate the selected view; **Today** returns to the current date. Unknown historic counts are labelled rather than invented. Check-in controls remain icon-only. The 🌍 Countries control beside Quiet moment and Exercised records one Countries stamp for today, saves it to Firebase, and counts toward calendar reward streaks.
 
 Run `node --test tests/*.test.cjs`. Firebase contract tests cover signed-out and owner sessions, stale local history, automatic saves, rejected writes, other accounts, server snapshots and capsule preservation. Browser integration tests use a simulated Firebase SDK and do not access private production data.
+
+## Daily journal
+
+Click a day in either view to open its entry. The verified Max session can edit; changes autosave after a short pause, using Firebase transactions with a comparison against the last loaded text to reject stale-device overwrites. Entries live in `journalEntries` on the existing calendar document. Failed and offline saves retain the open draft, and unsaved drafts block accidental closing. No journal content is written to browser storage.
+
+Sunday also opens a cumulative combined entry containing every nonempty daily entry strictly before that Sunday, sorted by date with dated headings. It is generated from the originals each time, never includes another compilation, and can be downloaded as text. Sunday has its own daily entry too. Other users get read-only controls; existing Firebase rules still restrict reading actual journal content to Max. Public reading requires an explicit sharing decision and appropriate server rules.

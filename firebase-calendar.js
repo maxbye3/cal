@@ -26,6 +26,16 @@ window.CalendarCloud = {
   read() {
     return { ...Object.fromEntries(categories.map(key => [key,new Set(Object.entries(data.stamps?.[key] || {}).filter(([,earned]) => earned === true).map(([date]) => date))])), dailyCounts: data.dailyCounts || {}, kanjiStats: data.kanjiStats || {} };
   },
+  entries() { return data.journalEntries || {}; },
+  async saveEntry(date, text, expected = '') {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || typeof text !== 'string' || text.length > 50000) return false;
+    return trackedWrite(current => {
+      const saved = current.journalEntries?.[date] || '';
+      if (saved === text) return null;
+      if (saved !== expected) throw new Error('Entry changed on another device');
+      return { journalEntries: { [date]: text } };
+    });
+  },
   capsules() {
     const saved = data.capsules || {};
     return { version: saved.version || 2, bestStreak: saved.bestStreak || 0, rewards: saved.rewards || {}, sushiWeeks: Array.isArray(saved.sushiWeeks) ? saved.sushiWeeks : Object.values(saved.sushiWeeks || {}) };
