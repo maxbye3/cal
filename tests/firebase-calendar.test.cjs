@@ -89,3 +89,14 @@ test('journal entries require owner sign-in, persist exactly, and preserve other
  assert.equal(app.ctx.CalendarCloud.entries()['2026-12-02'],'Edited');
  app.deny(false);app.ctx.navigator.onLine=false;assert.equal(await app.ctx.CalendarCloud.saveEntry('2026-12-02','Offline','Edited'),false);
 });
+
+for (const category of ['flossing','creatine']) test(category+' saves once and reloads without changing other stamps',async()=>{
+ const app=setup({stamps:{countries:{'2026-12-09':true}}});await app.signin();
+ assert.equal(await app.ctx.CalendarCloud.checkin(category,'2026-12-09'),true);
+ const writes=app.writes;await app.ctx.CalendarCloud.checkin(category,'2026-12-09');assert.equal(app.writes,writes);
+ const reloaded=setup(app.data);await reloaded.signin();
+ assert.ok(reloaded.ctx.CalendarCloud.read()[category].has('2026-12-09'));
+ assert.ok(reloaded.ctx.CalendarCloud.read().countries.has('2026-12-09'));
+ app.deny(true);assert.equal(await app.ctx.CalendarCloud.checkin(category,'2026-12-10'),false);
+ assert.equal(app.ctx.CalendarCloud.read()[category].has('2026-12-10'),false);
+});

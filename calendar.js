@@ -7,6 +7,8 @@ const read = key => { try { return JSON.parse(localStorage.getItem(key) || '{}')
     { key: 'quietMoment', label: 'Quiet moment', icon: 'assets/meditating-buddha.svg' },
     { key: 'exercised', label: 'Exercised', icon: 'assets/dumbbell.svg' },
     { key: 'countries', label: 'Countries', icon: 'assets/globe.svg' },
+    { key: 'flossing', label: 'Flossing', icon: 'assets/tooth.svg' },
+    { key: 'creatine', label: 'Creatine', icon: 'assets/brain.svg' },
   ];
   const STAMP_TYPES = [
     ...CHECKINS,

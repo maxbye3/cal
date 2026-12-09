@@ -67,3 +67,6 @@ body { margin: 0; } .app-shell { padding: 24px 0; } .checkin-buttons { display:f
 .calendar-tools .checkin-buttons button:disabled { background:#d8eee7; border-color:var(--teal); }
 .calendar-tools img { display:block; width:28px; height:28px; }
 .calendar-tools a:focus-visible { outline:2px solid var(--teal); outline-offset:3px; }
+
+.stamp-flossing { color:#3b788d; background:#e7f4f9; }
+.stamp-creatine { color:#9c5273; background:#faeaf2; }

@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
 const root = path.resolve(__dirname, '..');
-const keys = ['aiInvestment', 'quietMoment', 'exercised', 'countries'];
+const keys = ['aiInvestment', 'quietMoment', 'exercised', 'countries','flossing','creatine'];
 function launch(saved = new Map(), clock = {now: new Date(2026, 11, 3, 12).getTime()}, cloud = null) {
   const nodes = {};
   const node = () => ({children:[], attributes:{}, dataset:{}, style:{}, classList:{add(){}}, addEventListener(type,fn){this[type]=fn;}, setAttribute(k,v){this.attributes[k]=v;}, appendChild(n){this.children.push(n);}, replaceChildren(){this.children=[];}});
@@ -39,7 +39,7 @@ test('existing stamps and scores appear without rewriting practice history',()=>
 });
 test('a failed save does not award a stamp; another tab preserves other check-ins',()=>{
  const app=launch();app.storage.setItem=()=>{throw Error('full');};app.nodes['checkin-exercised'].click();assert.equal(app.completions().exercised.size,0);assert.match(app.nodes['checkin-status'].textContent,/could not save/);
- const a=launch(),b=launch(a.saved);a.nodes['checkin-aiInvestment'].click();b.nodes['checkin-quietMoment'].click();a.nodes['checkin-exercised'].click();b.nodes['checkin-countries'].click();for(const key of keys)assert.equal(JSON.parse(a.saved.get('practice-checkins-v1'))[key].length,1);
+ const a=launch(),b=launch(a.saved);a.nodes['checkin-aiInvestment'].click();b.nodes['checkin-quietMoment'].click();a.nodes['checkin-exercised'].click();b.nodes['checkin-countries'].click();a.nodes['checkin-flossing'].click();b.nodes['checkin-creatine'].click();for(const key of keys)assert.equal(JSON.parse(a.saved.get('practice-checkins-v1'))[key].length,1);
 });
 
 const text=node=>String(node.textContent||'')+(node.children||[]).map(text).join(' ');
@@ -75,7 +75,7 @@ test('katakana week stamp shows accuracy and denominator, including all-wrong da
 });
 
 test('Firebase tomatoes show focus hours in month and full counts in week without disturbing practice stamps',()=>{
- const data=Object.fromEntries(['aiInvestment','quietMoment','exercised','countries','gettysburg','gettysburgComplete','burns','katakana','listening','kanji','pomodoro'].map(key=>[key,new Set()]));
+ const data=Object.fromEntries(['aiInvestment','quietMoment','exercised','countries','flossing','creatine','gettysburg','gettysburgComplete','burns','katakana','listening','kanji','pomodoro'].map(key=>[key,new Set()]));
  data.pomodoro.add('2026-12-03');data.kanji.add('2026-12-03');
  data.dailyCounts={'2026-12-03':{pomodoroMinutes:135,pomodoroCycles:2,kanji:10}};data.kanjiStats={};
  const app=launch(new Map(),undefined,{read:()=>data,writable:true});
