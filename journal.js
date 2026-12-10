@@ -2,7 +2,7 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const dialog = $('journal-dialog'), input = $('journal-text'), status = $('journal-status');
-  let selected, baseline = '', timer, saving = false, conflict = false;
+  let selected, baseline = '', saving = false, conflict = false;
   const entries = () => window.CalendarCloud?.entries() || {};
   const combine = (values, until) => Object.keys(values).filter(date => /^\d{4}-\d{2}-\d{2}$/.test(date) && date < until && typeof values[date] === 'string' && values[date].trim()).sort()
     .map(date => `${date}\n${values[date]}`).join('\n\n');
@@ -19,54 +19,51 @@
   }
   function permission() {
     input.readOnly = !canEdit();
-    $('journal-save').hidden = !canEdit() || input.value === baseline;
-    if (!canEdit()) status.textContent = 'Read only. Sign in as Max to add or edit an entry.';
+    $('journal-save').hidden = !canEdit();
+    $('journal-save').disabled = saving || conflict || input.value === baseline;
+    $('journal-save').textContent = saving ? 'Saving…' : 'Save entry';
+    if (!canEdit()) status.textContent = window.CalendarCloud?.signedIn ? 'Reconnecting. Your draft is still here.' : 'Read only. Sign in as Max to add or edit an entry.';
   }
   async function save() {
-    clearTimeout(timer);
     if (!selected || saving || conflict || !canEdit() || input.value === baseline) return;
     if (!window.CalendarCloud.writable) {
       status.textContent = 'Not saved yet. Reconnect, then retry.';
-      $('journal-save').hidden = false;
+      permission();
       return;
     }
     const date = selected, value = input.value, expected = baseline;
-    saving = true; status.textContent = 'Saving…';
+    saving = true; status.textContent = 'Saving…'; permission();
     const ok = await window.CalendarCloud.saveEntry(date, value, expected);
     saving = false;
     if (date !== selected) return;
     if (ok) {
       baseline = value;
-      status.textContent = 'Saved to Firebase.';
-      $('journal-save').hidden = input.value === baseline;
-      if (input.value !== baseline) void save();
+      status.textContent = input.value === baseline ? 'Saved to Firebase.' : 'You have more unsaved changes. Click Save entry when ready.';
     } else {
       conflict = (entries()[date] || '') !== expected;
-      status.textContent = conflict ? 'This entry changed on another device. Copy your draft, close, and reopen to see the saved entry.' : 'Could not save. Your draft is still here. Retry when connected.';
-      $('journal-save').hidden = conflict;
+      status.textContent = conflict ? 'This entry changed on another device. Copy your draft, then reload to see the saved entry.' : 'Could not save. Your draft is still here. Retry when connected.';
     }
+    permission();
   }
   function open(date) {
     selected = date; baseline = entries()[date] || ''; conflict = false;
     input.value = baseline;
     $('journal-title').textContent = new Date(date + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-    status.textContent = canEdit() ? 'Changes save automatically.' : '';
+    status.textContent = canEdit() ? 'Click Save entry when you are ready.' : '';
     stamps(); combined(); permission(); dialog.showModal();
     if ($('journal-combined').hidden) input.focus();
   }
   function close() {
-    if (saving || canEdit() && input.value !== baseline) {
-      status.textContent = saving ? 'Please wait while your entry saves.' : 'Your draft has not saved yet. Copy it or retry before closing.';
-      void save(); return;
+    if (saving || input.value !== baseline) {
+      status.textContent = saving ? 'Please wait while your entry saves.' : 'Your draft has unsaved changes. Click Save entry before closing.';
+      return;
     }
-    clearTimeout(timer); dialog.close(); selected = undefined;
+    dialog.close(); selected = undefined;
   }
   input.addEventListener('input', () => {
-    clearTimeout(timer); status.textContent = 'Unsaved changes…';
-    $('journal-save').hidden = false;
-    timer = setTimeout(save, 600);
+    status.textContent = input.value === baseline ? 'No unsaved changes.' : 'Unsaved changes. Click Save entry when ready.';
+    permission();
   });
-  input.addEventListener('blur', () => void save());
   $('journal-save').addEventListener('click', () => void save());
   $('journal-close').addEventListener('click', close);
   dialog.addEventListener('cancel', event => { event.preventDefault(); close(); });
@@ -80,7 +77,10 @@
   });
   window.addEventListener('calendar:cloud', () => {
     if (!selected) return;
-    if (!canEdit()) { clearTimeout(timer); dialog.close(); selected = undefined; input.value = ''; $('journal-compilation').value = ''; return; }
+    if (!canEdit()) {
+      if (window.CalendarCloud?.signedIn) { permission(); return; }
+      dialog.close(); selected = undefined; input.value = ''; $('journal-compilation').value = ''; return;
+    }
     if (!saving && input.value === baseline) input.value = baseline = entries()[selected] || '';
     stamps(); combined(); permission();
   });

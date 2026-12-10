@@ -22,6 +22,7 @@ function showError(error) {
 }
 function apply(value) { data = value || {}; ready = true; renderStatus(); emit(); }
 window.CalendarCloud = {
+  get signedIn() { return owner(auth.currentUser); },
   get loaded() { return owner(auth.currentUser) && ready; },
   get writable() { return owner(auth.currentUser) && ready && navigator.onLine && !busy; },
   read() {

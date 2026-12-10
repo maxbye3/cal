@@ -54,6 +54,9 @@ body { margin: 0; } .app-shell { padding: 24px 0; } .checkin-buttons { display:f
 .journal-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; }
 .journal-heading h2 { margin:0 0 24px; font-size:22px; }
 #journal-dialog button { cursor:pointer; min-height:44px; border:1px solid var(--line); border-radius:8px; background:white; color:var(--teal-dark); padding:8px 14px; }
+#journal-dialog #journal-save { width:100%; min-height:56px; margin-top:8px; border:0; background:var(--teal); color:white; font-size:18px; font-weight:700; }
+#journal-dialog #journal-save:disabled { opacity:.55; cursor:default; }
+#journal-dialog #journal-save:focus-visible { outline:3px solid var(--teal-dark); outline-offset:3px; }
 #journal-dialog textarea { display:block; box-sizing:border-box; width:100%; min-height:220px; margin:10px 0; padding:14px; border:1px solid var(--line); border-radius:8px; font:inherit; line-height:1.6; color:var(--ink); background:white; resize:vertical; }
 #journal-dialog label { display:block; font-weight:700; }
 #journal-combined { margin-bottom:24px; }

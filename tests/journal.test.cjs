@@ -1,0 +1,53 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const settle=()=>new Promise(resolve=>setImmediate(resolve));
+function setup(){
+ const nodes={},events={},writes=[],entries={};let result=true,hold;
+ const element=()=>({value:'',hidden:false,disabled:false,children:[],listeners:{},
+  addEventListener(type,fn){this.listeners[type]=fn;},setAttribute(){},focus(){},
+  appendChild(child){this.children.push(child);},querySelector(){return null;},
+  showModal(){this.open=true;},close(){this.open=false;}});
+ const node=id=>nodes[id]||=(element());
+ const cloud={signedIn:true,loaded:true,writable:true,entries:()=>entries,async saveEntry(date,text,expected){writes.push({date,text,expected});if(hold)await hold;if(result)entries[date]=text;return result;}};
+ const ctx={document:{getElementById:node,createElement:element},CalendarCloud:cloud,
+  addEventListener(type,fn){events[type]=fn;},setTimeout(){throw Error('Typing must not schedule autosaves');},Date};
+ ctx.window=ctx;vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../journal.js'),'utf8'),ctx);
+ function open(){const cell=element();ctx.CalendarJournal.decorate(cell,'2026-12-10',false);cell.children[0].listeners.click();}
+ open();
+ return {node,cloud,events,writes,entries,open,edit(value){node('journal-text').value=value;node('journal-text').listeners.input();},click(id){node(id).listeners.click?.();},reject(){result=false;},allow(){result=true;},pause(){let release;hold=new Promise(resolve=>release=resolve);return release;}};
+}
+test('typing, pausing, blur, close, Escape and unload never save a journal draft',async()=>{
+ const app=setup();assert.equal(app.node('journal-save').disabled,true);
+ app.edit('My draft');app.node('journal-text').listeners.blur?.();app.click('journal-close');
+ app.node('journal-dialog').listeners.cancel({preventDefault(){}});
+ let warned=false;app.events.beforeunload({preventDefault(){warned=true;}});await settle();
+ assert.equal(warned,true);assert.equal(app.writes.length,0);assert.equal(app.node('journal-dialog').open,true);
+ app.click('journal-save');await settle();assert.equal(app.writes.length,1);assert.equal(app.entries['2026-12-10'],'My draft');
+ assert.equal(app.node('journal-save').disabled,true);app.click('journal-save');await settle();assert.equal(app.writes.length,1);
+ app.click('journal-close');app.open();assert.equal(app.node('journal-text').value,'My draft');
+});
+test('typing during an in-flight save needs another explicit click',async()=>{
+ const app=setup(),release=app.pause();app.edit('First');app.click('journal-save');app.click('journal-save');
+ app.edit('Second');assert.equal(app.writes.length,1);release();await settle();
+ assert.equal(app.entries['2026-12-10'],'First');assert.equal(app.node('journal-text').value,'Second');assert.equal(app.node('journal-save').disabled,false);
+ app.click('journal-save');await settle();assert.equal(app.writes.length,2);assert.equal(app.entries['2026-12-10'],'Second');
+});
+test('offline and rejected saves retain the draft without background retries',async()=>{
+ const app=setup();app.edit('Keep this');app.cloud.writable=false;app.click('journal-save');await settle();assert.equal(app.writes.length,0);
+ app.cloud.writable=true;app.reject();app.click('journal-save');await settle();assert.equal(app.writes.length,1);assert.equal(app.node('journal-text').value,'Keep this');
+ assert.equal(app.node('journal-save').disabled,false);app.allow();app.click('journal-save');await settle();assert.equal(app.entries['2026-12-10'],'Keep this');
+});
+test('remote conflicts do not overwrite the saved entry or retry',async()=>{
+ const app=setup();app.edit('Local draft');app.entries['2026-12-10']='Remote edit';app.reject();app.click('journal-save');await settle();
+ assert.equal(app.node('journal-save').disabled,true);assert.equal(app.node('journal-text').value,'Local draft');assert.equal(app.entries['2026-12-10'],'Remote edit');
+ app.click('journal-save');await settle();assert.equal(app.writes.length,1);
+});
+
+test('reconnecting retains the draft without saving; signing out clears private entries',async()=>{
+ const app=setup();app.edit('Unsaved draft');app.cloud.loaded=false;app.cloud.writable=false;app.events['calendar:cloud']();
+ assert.equal(app.node('journal-dialog').open,true);assert.equal(app.node('journal-text').value,'Unsaved draft');app.click('journal-close');assert.equal(app.node('journal-dialog').open,true);
+ app.cloud.loaded=true;app.cloud.writable=true;app.events['calendar:cloud']();assert.equal(app.node('journal-text').value,'Unsaved draft');assert.equal(app.writes.length,0);
+ app.click('journal-save');await settle();assert.equal(app.writes.length,1);
+ app.cloud.signedIn=false;app.cloud.loaded=false;app.events['calendar:cloud']();assert.equal(app.node('journal-dialog').open,false);assert.equal(app.node('journal-text').value,'');
+});
