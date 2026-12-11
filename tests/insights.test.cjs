@@ -11,7 +11,8 @@ test('periods use complete civil dates, count each activity once, and keep unkno
     dailyCounts: {'2026-12-10': {exercised: 4},'2026-12-09':{katakana:0,katakanaAccuracy:{correct:0,attempted:3}}},
   }, entries: {'2026-12-10':'An entry','2026-12-09':'  ','bad-date':'ignore'}});
   const scores = model.compare(data,'2026-12-10',7);
-  assert.equal(scores.length,15);
+  assert.equal(scores.length,13);
+  assert.equal(scores.some(a => a.key.startsWith('gettysburg')), false);
   const exercise = scores.find(a=>a.key==='exercised');
   assert.equal(exercise.now,2); assert.equal(exercise.old,1); assert.equal(exercise.run,1);
   assert.equal(scores.find(a=>a.key==='katakana').now,1);

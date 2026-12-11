@@ -9,3 +9,11 @@ test('merges capsule rewards without reopening collected items or reducing the k
  const snapshot=backup.snapshot(completions(),{getItem:()=>JSON.stringify({bestStreak:7,rewards:{ramen:{unlockedOn:'2026-12-02',openedOn:null}}})});const merged=backup.merge({capsules:{bestStreak:30,rewards:{ramen:{unlockedOn:'2026-11-14',openedOn:'2026-11-15'}}}},snapshot);assert.equal(merged.capsules.bestStreak,30);assert.equal(merged.capsules.rewards.ramen.openedOn,'2026-11-15');
 });
 test('corrupt reward data fails before any write',()=>{assert.throws(()=>backup.snapshot(completions(),{getItem:()=> 'bad json'}));});
+
+test('legacy sushi arrays merge by unlock date without duplicate uncollected entries',()=>{
+ const original={unlockedOn:'2026-12-07',openedOn:null,rollIndex:0};
+ const snapshot=backup.snapshot(completions(),{getItem:()=>JSON.stringify({sushiWeeks:[{...original,openedOn:'2026-12-11'}]})});
+ const merged=backup.merge({capsules:{sushiWeeks:[original]}},snapshot);
+ assert.equal(Object.keys(merged.capsules.sushiWeeks).length,1);
+ assert.equal(merged.capsules.sushiWeeks['2026-12-07'].openedOn,'2026-12-11');
+});

@@ -51,7 +51,7 @@ window.CalendarCloud = {
   },
   capsules() {
     const saved = data.capsules || {};
-    return { version: saved.version || 2, bestStreak: saved.bestStreak || 0, rewards: saved.rewards || {}, sushiWeeks: Array.isArray(saved.sushiWeeks) ? saved.sushiWeeks : Object.values(saved.sushiWeeks || {}) };
+    return { version: saved.version || 2, bestStreak: saved.bestStreak || 0, rewards: saved.rewards || {}, rewardCycles: saved.rewardCycles || {}, sushiWeeks: Array.isArray(saved.sushiWeeks) ? saved.sushiWeeks : Object.values(saved.sushiWeeks || {}) };
   },
   async checkin(category, date) {
     if (!['aiInvestment','quietMoment','exercised','countries','flossing','creatine'].includes(category) || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;

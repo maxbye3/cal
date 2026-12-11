@@ -139,3 +139,12 @@ test('insights expose only confirmed task and focus times, clear on sign-out, an
  app.publishTasks([]);assert.equal(app.ctx.CalendarCloud.insights().events.length,1);assert.equal(app.writes,0);
  await app.signin(null);assert.equal(app.ctx.CalendarCloud.insights(),null);assert.equal(app.writes,0);
 });
+
+test('recurring capsules preserve original collections and merge concurrent rounds without reopening them',async()=>{
+ const first={unlockedOn:'2026-11-14',openedOn:'2026-11-15'};
+ const app=setup({capsules:{rewards:{ramen:first},rewardCycles:{'ramen_2026-11-29':{unlockedOn:'2026-11-29',openedOn:'2026-11-30'}}}});await app.signin();
+ await app.ctx.CalendarCloud.saveCapsules({rewardCycles:{'ramen_2026-11-29':{unlockedOn:'2026-11-29',openedOn:null},'ramen_2026-12-14':{unlockedOn:'2026-12-14',openedOn:null}},sushiWeeks:[]});
+ assert.equal(app.data.capsules.rewards.ramen.openedOn,first.openedOn);
+ assert.equal(app.ctx.CalendarCloud.capsules().rewardCycles['ramen_2026-11-29'].openedOn,'2026-11-30');
+ assert.equal(app.ctx.CalendarCloud.capsules().rewardCycles['ramen_2026-12-14'].openedOn,null);
+});

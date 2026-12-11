@@ -20,7 +20,7 @@
     }
     // Fail before any cloud write if a saved collection cannot be read.
     const saved = JSON.parse(storage.getItem('katakana-quest-gacha-v1') || '{}') || {};
-    const capsules = { bestStreak: Number.isSafeInteger(saved.bestStreak) && saved.bestStreak >= 0 ? saved.bestStreak : 0, rewards: {}, sushiWeeks: {} };
+    const capsules = { bestStreak: Number.isSafeInteger(saved.bestStreak) && saved.bestStreak >= 0 ? saved.bestStreak : 0, rewards: {}, sushiWeeks: {}, rewardCycles: {} };
     for (const id of ['sushi', 'ramen', 'fuji', 'ikebana']) {
       const item = reward(saved.rewards?.[id]);
       if (item) capsules.rewards[id] = item;
@@ -30,6 +30,10 @@
       if (item && Number.isSafeInteger(value.rollIndex) && value.rollIndex >= 0) {
         capsules.sushiWeeks[item.unlockedOn] = { ...item, rollIndex: value.rollIndex, legacy: value.legacy === true };
       }
+    }
+    for (const [key, value] of Object.entries(saved.rewardCycles || {})) {
+      const item = reward(value);
+      if (item && ['ramen', 'fuji', 'ikebana'].some(id => key === id + '_' + item.unlockedOn)) capsules.rewardCycles[key] = item;
     }
     return { version: 1, stamps, kanjiStats, dailyCounts: completions.dailyCounts || {}, capsules };
   }
@@ -62,9 +66,9 @@
     const old = previous?.capsules || {};
     const capsules = { ...old,
       bestStreak: Math.max(Number.isSafeInteger(old.bestStreak) ? old.bestStreak : 0, incoming.capsules.bestStreak),
-      rewards: { ...old.rewards }, sushiWeeks: { ...old.sushiWeeks } };
-    for (const field of ['rewards', 'sushiWeeks']) {
-      for (const [id, value] of Object.entries(incoming.capsules[field])) capsules[field][id] = mergeReward(capsules[field][id], value);
+      rewards: { ...old.rewards }, sushiWeeks: Object.fromEntries(Object.values(old.sushiWeeks || {}).filter(item => date(item?.unlockedOn)).map(item => [item.unlockedOn, item])), rewardCycles: { ...old.rewardCycles } };
+    for (const field of ['rewards', 'sushiWeeks', 'rewardCycles']) {
+      for (const [id, value] of Object.entries(incoming.capsules[field] || {})) capsules[field][id] = mergeReward(capsules[field][id], value);
     }
     return { version: 1, stamps, kanjiStats, dailyCounts, capsules };
   }

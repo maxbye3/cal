@@ -5,15 +5,13 @@
 })(typeof window === 'undefined' ? globalThis : window, function () {
   'use strict';
   const activities = [
-    { key: 'aiInvestment', label: 'AI investment', symbol: '🤖' },
+    { key: 'aiInvestment', label: 'AI investment', icon: 'robot' },
     { key: 'quietMoment', label: 'Quiet moment', icon: 'meditating-buddha' },
     { key: 'exercised', label: 'Exercise', icon: 'dumbbell' },
     { key: 'countries', label: 'Countries', icon: 'globe' },
     { key: 'flossing', label: 'Flossing', icon: 'tooth' },
     { key: 'creatine', label: 'Supplement', icon: 'pill' },
     { key: 'burns', label: 'Burns practice', icon: 'haggis' },
-    { key: 'gettysburgComplete', label: 'Gettysburg completed', icon: 'gettysburg-complete' },
-    { key: 'gettysburg', label: 'Gettysburg practice', symbol: '🎩' },
     { key: 'katakana', label: 'Katakana', symbol: 'カ' },
     { key: 'listening', label: 'N5 listening', symbol: '♪' },
     { key: 'kanji', label: 'Kanji', symbol: '漢' },

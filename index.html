@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Calendar</title><link rel="icon" href="assets/dumbbell.svg"><link rel="stylesheet" href="katakana.css"><link rel="stylesheet" href="app-ui.css"><link rel="stylesheet" href="calendar.css?v=manual-journal-1"><link rel="stylesheet" href="insights.css?v=insights-1"></head><body class="firebase-loading"><main class="app-shell"><div class="calendar-tools"><div class="checkin-buttons" aria-label="Daily check-ins">
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Calendar</title><link rel="icon" href="assets/dumbbell.svg"><link rel="stylesheet" href="katakana.css"><link rel="stylesheet" href="app-ui.css"><link rel="stylesheet" href="calendar.css?v=manual-journal-1"><link rel="stylesheet" href="insights.css?v=activity-icons-1"></head><body class="firebase-loading"><main class="app-shell"><div class="calendar-tools"><div class="checkin-buttons" aria-label="Daily check-ins">
 <button id="checkin-aiInvestment" type="button" aria-label="AI investment" title="AI investment" aria-pressed="false"><span aria-hidden="true">🤖</span></button>
 <button id="checkin-quietMoment" type="button" aria-label="Quiet moment" title="Quiet moment" aria-pressed="false"><img src="assets/meditating-buddha.svg" alt="" width="32" height="32"></button>
 <button id="checkin-exercised" type="button" aria-label="Exercised" title="Exercised" aria-pressed="false"><img src="assets/dumbbell.svg" alt="" width="32" height="32"></button>
@@ -35,7 +35,7 @@
 <section id="calendar-insights" aria-labelledby="insights-title" hidden>
   <div class="insights-heading"><h2 id="insights-title">Insights</h2><div class="insights-filters"><label for="insights-period">Period</label><select id="insights-period"><option value="7">7 days</option><option value="28" selected>28 days</option></select><label for="insights-through">Through</label><input type="date" id="insights-through"></div></div>
   <p id="insights-range" class="insights-meta"></p>
-  <section class="insights-card" aria-labelledby="insights-spider-title"><h3 id="insights-spider-title">Consistency</h3><div class="insights-legend"><span><i></i>Recent</span><span><i class="previous"></i>Previous</span><span>Days logged</span></div><div class="insights-spider-layout"><svg id="insights-spider" role="img" aria-label="Logged days across all fifteen activities"></svg><div><div id="insights-spider-key"></div><p id="insights-spider-detail" class="insights-result" aria-live="polite"></p></div></div></section>
+  <section class="insights-card" aria-labelledby="insights-spider-title"><h3 id="insights-spider-title">Consistency</h3><div class="insights-legend"><span><i></i>Recent</span><span><i class="previous"></i>Previous</span><span>Days logged</span></div><div class="insights-spider-layout"><svg id="insights-spider" role="group" aria-label="Activity consistency"></svg><div><p id="insights-spider-detail" class="insights-result" aria-live="polite"></p></div></div></section>
   <div class="insights-grid">
     <section class="insights-card" aria-labelledby="insights-weekday-title"><h3 id="insights-weekday-title">Weekdays</h3><label for="insights-weekday-activity">Activity</label><select id="insights-weekday-activity" class="insights-activities"></select><div id="insights-weekdays" class="insights-bars"></div></section>
     <section class="insights-card" aria-labelledby="insights-time-title"><h3 id="insights-time-title">Completion times</h3><label for="insights-time-kind">Activity</label><select id="insights-time-kind"><option value="all">Tasks + focus</option><option value="todo">Tasks completed</option><option value="pomodoro">Focus sessions</option></select><p id="insights-timezone" class="insights-meta"></p><div id="insights-times" class="insights-heatmap"></div><p id="insights-time-detail" class="insights-result" aria-live="polite"></p></section>
@@ -54,7 +54,7 @@
             </div>
             <span class="gacha-seal" aria-hidden="true">ごほうび</span>
           </div>
-          <p class="gacha-intro">Sushi every 7 consecutive days. Ramen at 14, Mount Fuji at 30, ikebana at 60.</p>
+          <p class="gacha-intro">Sushi · 7 days. Ramen · 14 days. Mount Fuji · 30 days. Ikebana · 60 days.</p>
           <div class="gacha-grid">
             <button id="sushi-capsule" class="gacha-card gacha-sushi" type="button" disabled aria-describedby="sushi-detail">
               <span class="gacha-visual" aria-hidden="true">
@@ -127,4 +127,4 @@
         <button id="celebration-view" class="primary-button" type="button">See it in Calendar ↗</button>
       </div>
     </div>
-<script>window.CALENDAR_FIREBASE_ONLY = true;</script><script src="practice-ui.js"></script><script src="sushi-rolls.js"></script><script src="gacha.js?v=todo-stamp-2"></script><script src="journal.js?v=insights-1"></script><script src="calendar.js?v=supplement-icon-1"></script><script src="calendar-backup.js?v=todo-stamp-2"></script><script src="insights-model.js?v=insights-1"></script><script src="insights.js?v=insights-1"></script><script type="module" src="firebase-calendar.js?v=insights-1"></script></body></html>
+<script>window.CALENDAR_FIREBASE_ONLY = true;</script><script src="practice-ui.js"></script><script src="sushi-rolls.js"></script><script src="gacha.js?v=repeat-capsules-1"></script><script src="journal.js?v=insights-1"></script><script src="calendar.js?v=supplement-icon-1"></script><script src="calendar-backup.js?v=repeat-capsules-1"></script><script src="insights-model.js?v=activity-icons-1"></script><script src="insights.js?v=activity-icons-1"></script><script type="module" src="firebase-calendar.js?v=repeat-capsules-1"></script></body></html>

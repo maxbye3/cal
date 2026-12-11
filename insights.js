@@ -45,9 +45,16 @@
     values.forEach((a, i) => {
       const p = point(i, radius), q = point(i, labelRadius);
       svgNode(svg, 'line', { x1: cx, y1: cy, x2: p[0], y2: p[1], stroke: '#e0e7eb' });
-      if (mobile) svgNode(svg, 'circle', { cx: q[0], cy: q[1], r: 15, fill: a.key === selected ? '#117f6c' : '#e8f6f1' });
-      const anchor = mobile || Math.abs(q[0] - cx) < 15 ? 'middle' : q[0] > cx ? 'start' : 'end';
-      svgNode(svg, 'text', { x: q[0], y: q[1] + 5, 'text-anchor': anchor, 'font-size': mobile ? 15 : 16, 'font-weight': 600, fill: mobile && a.key === selected ? 'white' : a.key === selected ? '#117f6c' : '#34495e' }, mobile ? i + 1 : a.label);
+      const control = svgNode(svg, 'g', { role: 'button', tabindex: 0, 'data-activity': a.key,
+        'aria-label': a.label + ': ' + (a.now === null ? 'No recorded history' : countText(a.now) + ' recent, ' + countText(a.old) + ' previous'),
+        'aria-pressed': String(a.key === selected), class: 'insights-spoke' });
+      svgNode(control, 'title', {}, a.label);
+      svgNode(control, 'circle', { cx: q[0], cy: q[1], r: 21, fill: a.key === selected ? '#cdebe2' : '#f0f7f5', stroke: a.key === selected ? '#117f6c' : 'none', 'stroke-width': 2 });
+      if (a.icon) svgNode(control, 'image', { href: 'assets/' + a.icon + '.svg', x: q[0] - 14, y: q[1] - 14, width: 28, height: 28, 'aria-hidden': 'true' });
+      else svgNode(control, 'text', { x: q[0], y: q[1] + 7, 'text-anchor': 'middle', 'font-size': 23, fill: '#34495e', 'aria-hidden': 'true' }, a.symbol);
+      const select = () => { selected = a.key; renderSpider(); svg.querySelector(`[data-activity="${a.key}"]`).focus({ preventScroll: true }); };
+      control.addEventListener('click', select);
+      control.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); select(); } });
     });
     for (const [field, color, dash] of [['old', '#b84c40', '6 5'], ['now', '#117f6c', '']]) {
       const complete = values.every(a => a[field] !== null);
@@ -67,13 +74,6 @@
       const dot = svgNode(svg, 'circle', { cx: p[0], cy: p[1], r: a.key === selected ? 6 : 3, fill: '#117f6c' });
       svgNode(dot, 'title', {}, a.label + ': ' + countText(a.now) + ' days logged');
     }
-    const key = $('spider-key'); key.replaceChildren();
-    values.forEach(a => {
-      const button = element('button'); button.type = 'button'; button.dataset.activity = a.key; button.setAttribute('aria-pressed', String(a.key === selected));
-      button.append(element('b', a.index + 1), element('span', a.label), element('small', countText(a.now)));
-      button.addEventListener('click', () => { selected = a.key; renderSpider(); $('spider-key').querySelector(`[data-activity="${a.key}"]`).focus({ preventScroll: true }); });
-      key.appendChild(button);
-    });
     const a = values.find(a => a.key === selected);
     $('spider-detail').textContent = a.now === null ? `${a.label} · ${a.key === 'todo' && !data.todosLoaded ? 'Task data unavailable' : 'No recorded history'}` : `${a.label} · ${countText(a.now)} recent · ${countText(a.old)} previous · ${delta(a.change)}`;
   }
@@ -173,7 +173,7 @@
     $('range').textContent = `${fullDate(model.shift(end, 1 - length))}–${fullDate(end)} · Previous ${length} days`;
     renderSpider(); renderWeekdays(); heatCell = null; renderTimes(); renderTimeline(); renderTrend(); renderOverlap(); renderChanges(); renderDetails();
   }
-  const privateNodes = ['range', 'spider', 'spider-key', 'spider-detail', 'weekdays', 'times', 'time-detail', 'timezone', 'timeline', 'trend', 'trend-detail', 'overlap', 'changes', 'details'];
+  const privateNodes = ['range', 'spider', 'spider-detail', 'weekdays', 'times', 'time-detail', 'timezone', 'timeline', 'trend', 'trend-detail', 'overlap', 'changes', 'details'];
   function sync() {
     const snapshot = window.CalendarCloud?.insights?.();
     if (!window.CalendarCloud?.loaded || !snapshot) {
