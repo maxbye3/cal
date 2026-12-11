@@ -47,6 +47,7 @@
   }
   function open(date) {
     selected = date; baseline = entries()[date] || ''; conflict = false;
+    window.CalendarInsights?.selectDate(date);
     input.value = baseline;
     $('journal-title').textContent = new Date(date + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
     status.textContent = canEdit() ? 'Click Save entry when you are ready.' : '';

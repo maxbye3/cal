@@ -1,0 +1,113 @@
+(function (root, factory) {
+  const model = factory();
+  if (typeof module === 'object' && module.exports) module.exports = model;
+  else root.CalendarInsightsModel = model;
+})(typeof window === 'undefined' ? globalThis : window, function () {
+  'use strict';
+  const activities = [
+    { key: 'aiInvestment', label: 'AI investment', symbol: '🤖' },
+    { key: 'quietMoment', label: 'Quiet moment', icon: 'meditating-buddha' },
+    { key: 'exercised', label: 'Exercise', icon: 'dumbbell' },
+    { key: 'countries', label: 'Countries', icon: 'globe' },
+    { key: 'flossing', label: 'Flossing', icon: 'tooth' },
+    { key: 'creatine', label: 'Supplement', icon: 'pill' },
+    { key: 'burns', label: 'Burns practice', icon: 'haggis' },
+    { key: 'gettysburgComplete', label: 'Gettysburg completed', icon: 'gettysburg-complete' },
+    { key: 'gettysburg', label: 'Gettysburg practice', symbol: '🎩' },
+    { key: 'katakana', label: 'Katakana', symbol: 'カ' },
+    { key: 'listening', label: 'N5 listening', symbol: '♪' },
+    { key: 'kanji', label: 'Kanji', symbol: '漢' },
+    { key: 'todo', label: 'Tasks completed', icon: 'checklist' },
+    { key: 'pomodoro', label: 'Pomodoro focus', icon: 'tomato' },
+    { key: 'journal', label: 'Journal entry', icon: 'journal' },
+  ];
+  const dateKey = value => {
+    const d = value instanceof Date ? value : new Date(value);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+  const validDate = key => typeof key === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(key) && dateKey(new Date(key + 'T12:00:00')) === key;
+  const shift = (key, days) => { const d = new Date(key + 'T12:00:00'); d.setDate(d.getDate() + days); return dateKey(d); };
+  const weekday = key => (new Date(key + 'T12:00:00').getDay() + 6) % 7;
+  const positive = n => Number.isFinite(n) && n > 0;
+  function build(input = {}) {
+    const rows = new Map(), known = new Set(), events = [];
+    const completions = input.completions || {}, counts = completions.dailyCounts || {};
+    const row = date => {
+      if (!rows.has(date)) rows.set(date, { date, active: new Set(), tasks: null, focusMinutes: null, events: [] });
+      return rows.get(date);
+    };
+    const add = (key, date) => { if (validDate(date)) { row(date).active.add(key); known.add(key); } };
+    activities.forEach(a => { if (a.key === 'todo' && !input.todosLoaded) return; for (const date of completions[a.key] || []) add(a.key, date); });
+    for (const [date, value] of Object.entries(counts)) {
+      if (!validDate(date) || !value || typeof value !== 'object') continue;
+      for (const a of activities) {
+        if (a.key === 'todo' && !input.todosLoaded) continue;
+        if (positive(value[a.key])) add(a.key, date);
+      }
+      if (positive(value.katakanaAccuracy?.attempted)) add('katakana', date);
+      if (Number.isFinite(value.pomodoroMinutes) && value.pomodoroMinutes >= 0) {
+        row(date).focusMinutes = value.pomodoroMinutes;
+        if (value.pomodoroMinutes > 0) add('pomodoro', date);
+      }
+      if (input.todosLoaded && Number.isSafeInteger(value.todo) && value.todo >= 0) row(date).tasks = value.todo;
+    }
+    for (const [date, value] of Object.entries(completions.kanjiStats || {})) if (positive(value?.answered) || positive(value?.attempted)) add('kanji', date);
+    for (const [date, value] of Object.entries(input.entries || {})) if (typeof value === 'string' && value.trim()) add('journal', date);
+    for (const saved of Array.isArray(input.events) ? input.events : []) {
+      if (!['todo', 'pomodoro'].includes(saved.kind) || saved.kind === 'todo' && !input.todosLoaded || !positive(saved.completedAt)) continue;
+      const time = new Date(saved.completedAt), date = dateKey(time);
+      if (!validDate(date)) continue;
+      const event = { kind: saved.kind, completedAt: saved.completedAt, date, hour: time.getHours(), minute: time.getMinutes(), label: typeof saved.label === 'string' ? saved.label : '', minutes: positive(saved.minutes) ? saved.minutes : null };
+      events.push(event); row(date).events.push(event);
+    }
+    events.sort((a, b) => a.completedAt - b.completedAt);
+    for (const value of rows.values()) value.events.sort((a, b) => a.completedAt - b.completedAt);
+    return { rows, events, known, todosLoaded: input.todosLoaded === true };
+  }
+  const available = (data, key) => key === 'todo' ? data.todosLoaded : data.known.has(key);
+  function days(data, end, length) {
+    return Array.from({ length }, (_, i) => {
+      const date = shift(end, i - length + 1);
+      return data.rows.get(date) || { date, active: new Set(), tasks: null, focusMinutes: null, events: [] };
+    });
+  }
+  function compare(data, end, length) {
+    const recent = days(data, end, length), previous = days(data, shift(end, -length), length);
+    return activities.map((a, index) => {
+      const known = available(data, a.key), now = recent.filter(r => r.active.has(a.key)).length, old = previous.filter(r => r.active.has(a.key)).length;
+      let run = 0;
+      for (let date = end; data.rows.get(date)?.active.has(a.key); date = shift(date, -1)) run++;
+      return { ...a, index, now: known ? now : null, old: known ? old : null, change: known ? (now - old) / length * 100 : null, run: known ? run : null };
+    });
+  }
+  function weekdays(data, key, end, length) {
+    const result = Array.from({ length: 7 }, () => ({ logged: 0, total: 0 }));
+    for (const row of days(data, end, length)) { const cell = result[weekday(row.date)]; cell.total++; if (row.active.has(key)) cell.logged++; }
+    return available(data, key) ? result : result.map(cell => ({ ...cell, logged: null }));
+  }
+  function times(data, kind, end, length) {
+    const start = shift(end, 1 - length), cells = Array.from({ length: 7 }, () => [0, 0, 0, 0]);
+    for (const event of data.events) if (event.date >= start && event.date <= end && (kind === 'all' || kind === event.kind)) cells[weekday(event.date)][Math.floor(event.hour / 6)]++;
+    return cells;
+  }
+  function overlap(data, a, b, end, length) {
+    if (a === b || !available(data, a) || !available(data, b)) return null;
+    const recent = days(data, end, length), yes = recent.filter(r => r.active.has(a)), no = recent.filter(r => !r.active.has(a));
+    return { with: { logged: yes.filter(r => r.active.has(b)).length, total: yes.length }, without: { logged: no.filter(r => r.active.has(b)).length, total: no.length } };
+  }
+  function weeks(data, kind, end) {
+    const sunday = shift(end, -(weekday(end) + 1) % 7);
+    const first = [...data.rows.keys()].sort()[0];
+    return Array.from({ length: 8 }, (_, i) => {
+      const until = shift(sunday, (i - 7) * 7), start = shift(until, -6), records = days(data, until, 7);
+      let value = null;
+      if (first && until >= first) {
+        if (kind === 'todo' && data.todosLoaded) value = records.reduce((sum, r) => sum + (r.tasks || 0), 0);
+        if (kind === 'pomodoro' && data.known.has('pomodoro')) value = records.some(r => r.active.has('pomodoro') && r.focusMinutes === null) ? null : records.reduce((sum, r) => sum + (r.focusMinutes || 0), 0) / 60;
+        if (kind === 'japanese' && ['katakana', 'listening', 'kanji'].some(k => data.known.has(k))) value = records.filter(r => ['katakana', 'listening', 'kanji'].some(k => r.active.has(k))).length;
+      }
+      return { start, end: until, value };
+    });
+  }
+  return { activities, dateKey, validDate, shift, weekday, build, available, days, compare, weekdays, times, overlap, weeks };
+});

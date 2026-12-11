@@ -125,3 +125,17 @@ test('to-do counts follow confirmed dated completions, update on uncheck, and cl
  app.publishTasks([]);assert.equal(app.ctx.CalendarCloud.read().todo.size,0);assert.equal(app.ctx.CalendarCloud.read().dailyCounts['2026-12-08'].todo,undefined);
  app.publishTasks(tasks);await app.signin(null);assert.equal(app.ctx.CalendarCloud.read().todo.size,0);
 });
+
+test('insights expose only confirmed task and focus times, clear on sign-out, and never write',async()=>{
+ const at=Date.parse('2026-12-10T12:00:00Z');
+ const app=setup({stamps:{creatine:{'2026-12-10':true}},journalEntries:{'2026-12-10':'Private journal'},pomodoroSessions:{valid:{completedAt:at,workMinutes:45},undated:{workMinutes:45},invalid:{completedAt:at,workMinutes:0}}});
+ assert.equal(app.ctx.CalendarCloud.insights(),null);
+ await app.signin();let value=app.ctx.CalendarCloud.insights();
+ assert.equal(value.todosLoaded,false);assert.equal(value.events.length,1);assert.equal(value.events[0].kind,'pomodoro');
+ const tasks=[{done:true,text:'Task A',completedAt:'2026-12-10T13:00:00Z'},{done:false,completedAt:'2026-12-10T14:00:00Z'},{done:true}];
+ app.publishTasks(tasks,{fromCache:true,hasPendingWrites:false});assert.equal(app.ctx.CalendarCloud.insights().todosLoaded,false);
+ app.publishTasks(tasks);value=app.ctx.CalendarCloud.insights();assert.equal(value.todosLoaded,true);assert.equal(value.events.length,2);assert.equal(value.events.find(e=>e.kind==='todo').label,'Task A');
+ app.publishTasks([],{fromCache:false,hasPendingWrites:true});assert.equal(app.ctx.CalendarCloud.insights().events.length,2);
+ app.publishTasks([]);assert.equal(app.ctx.CalendarCloud.insights().events.length,1);assert.equal(app.writes,0);
+ await app.signin(null);assert.equal(app.ctx.CalendarCloud.insights(),null);assert.equal(app.writes,0);
+});
