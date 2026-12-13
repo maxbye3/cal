@@ -60,7 +60,8 @@
     }
     events.sort((a, b) => a.completedAt - b.completedAt);
     for (const value of rows.values()) value.events.sort((a, b) => a.completedAt - b.completedAt);
-    return { rows, events, known, todosLoaded: input.todosLoaded === true };
+    const taskCreations = input.todosLoaded && Array.isArray(input.todoCreatedAt) ? input.todoCreatedAt.filter(positive).map(value => dateKey(new Date(value))).filter(validDate) : [];
+    return { rows, events, known, taskCreations, todosLoaded: input.todosLoaded === true };
   }
   const available = (data, key) => key === 'todo' ? data.todosLoaded : data.known.has(key);
   function days(data, end, length) {
@@ -82,6 +83,14 @@
     const result = Array.from({ length: 7 }, () => ({ logged: 0, total: 0 }));
     for (const row of days(data, end, length)) { const cell = result[weekday(row.date)]; cell.total++; if (row.active.has(key)) cell.logged++; }
     return available(data, key) ? result : result.map(cell => ({ ...cell, logged: null }));
+  }
+  function todoWeekdays(data, end, length) {
+    const result = Array.from({ length: 7 }, () => ({ created: 0, completed: 0 }));
+    if (!data.todosLoaded) return result.map(() => ({ created: null, completed: null }));
+    const start = shift(end, 1 - length);
+    for (const date of data.taskCreations) if (date >= start && date <= end) result[weekday(date)].created++;
+    for (const row of days(data, end, length)) result[weekday(row.date)].completed += row.tasks || 0;
+    return result;
   }
   function times(data, kind, end, length) {
     const start = shift(end, 1 - length), cells = Array.from({ length: 7 }, () => [0, 0, 0, 0]);
@@ -107,5 +116,5 @@
       return { start, end: until, value };
     });
   }
-  return { activities, dateKey, validDate, shift, weekday, build, available, days, compare, weekdays, times, overlap, weeks };
+  return { activities, dateKey, validDate, shift, weekday, build, available, days, compare, weekdays, todoWeekdays, times, overlap, weeks };
 });

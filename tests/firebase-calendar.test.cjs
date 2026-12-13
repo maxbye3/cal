@@ -149,3 +149,11 @@ test('recurring capsules preserve original collections and merge concurrent roun
  assert.equal(app.ctx.CalendarCloud.capsules().rewardCycles['ramen_2026-11-29'].openedOn,'2026-11-30');
  assert.equal(app.ctx.CalendarCloud.capsules().rewardCycles['ramen_2026-12-14'].openedOn,null);
 });
+test('task additions include unfinished tasks and follow confirmed snapshots without writes',async()=>{
+ const app=setup();await app.signin(null);
+ const created='2026-12-10T12:00:00Z';
+ app.publishTasks([{done:false,createdAt:created},{done:true,createdAt:created,completedAt:'2026-12-11T12:00:00Z'},{done:false,createdAt:'invalid'}]);
+ assert.equal(app.ctx.CalendarCloud.insights().todoCreatedAt.length,2);assert.equal(app.ctx.CalendarCloud.insights().events.length,1);
+ app.publishTasks([],{fromCache:true,hasPendingWrites:false});assert.equal(app.ctx.CalendarCloud.insights().todoCreatedAt.length,2);
+ app.publishTasks([]);assert.equal(app.ctx.CalendarCloud.insights().todoCreatedAt.length,0);assert.equal(app.writes,0);
+});

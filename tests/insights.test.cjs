@@ -65,3 +65,10 @@ test('civil date shifts cross DST and timestamps group in the browser timezone',
   assert.equal(result.date,'2026-12-10');assert.equal(result.hour,20);assert.equal(result.shift,'2026-03-09');
   assert.equal(result.days.length,7);assert.equal(new Set(result.days).size,7);assert.equal(result.days[0],'2026-03-04');
 });
+test('weekday task bars count additions and completions separately within the selected period', () => {
+ const stamp = (day) => new Date(2026,11,day,12).getTime();
+ const data=model.build({todosLoaded:true,todoCreatedAt:[stamp(7),stamp(7),stamp(8),stamp(1),stamp(14),NaN,0],completions:{dailyCounts:{'2026-12-07':{todo:1},'2026-12-08':{todo:3}}}});
+ const bars=model.todoWeekdays(data,'2026-12-13',7);
+ assert.deepEqual(bars[0],{created:2,completed:1});assert.deepEqual(bars[1],{created:1,completed:3});assert.deepEqual(bars[6],{created:0,completed:0});
+ assert.deepEqual(model.todoWeekdays(model.build({todosLoaded:false,todoCreatedAt:[stamp(7)]}),'2026-12-13',7)[0],{created:null,completed:null});
+});

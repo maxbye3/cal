@@ -19,7 +19,8 @@
   for (const select of root.querySelectorAll('.insights-activities')) {
     for (const a of model.activities) { const option = document.createElement('option'); option.value = a.key; option.textContent = a.label; select.appendChild(option); }
   }
-  $('weekday-activity').value = 'exercised'; $('pair-a').value = 'quietMoment'; $('pair-b').value = 'exercised';
+  $('weekday-activity').value = 'todo';
+  $('weekday-activity').querySelector('option[value="todo"]').textContent = 'Todos'; $('pair-a').value = 'quietMoment'; $('pair-b').value = 'exercised';
   function element(tag, text, className) {
     const node = document.createElement(tag);
     if (text !== undefined) node.textContent = text;
@@ -79,6 +80,28 @@
   }
   function renderWeekdays() {
     const key = $('weekday-activity').value, bars = $('weekdays'); bars.replaceChildren();
+    if (key === 'todo') {
+      const legend = element('div', undefined, 'insights-legend insights-todo-legend');
+      for (const [series, name] of [['created', 'Added'], ['completed', 'Completed']]) {
+        const item = element('span', undefined, series); item.append(element('i'), element('span', name)); legend.appendChild(item);
+      }
+      bars.appendChild(legend);
+      const values = model.todoWeekdays(data, through(), period());
+      const max = Math.max(1, ...values.flatMap(a => [a.created || 0, a.completed || 0]));
+      values.forEach((value, i) => {
+        const row = element('div', undefined, 'insights-bar insights-todo-bar');
+        const tracks = element('div', undefined, 'insights-todo-tracks'), counts = element('div', undefined, 'insights-todo-counts');
+        row.appendChild(element('span', names[i]));
+        for (const [series, name] of [['created', 'added'], ['completed', 'completed']]) {
+          const track = element('div', undefined, 'insights-bar-track ' + series), fill = element('span');
+          fill.style.width = ((value[series] || 0) / max * 100) + '%'; track.appendChild(fill); tracks.appendChild(track);
+          counts.appendChild(element('span', value[series] === null ? '—' : String(value[series]), series));
+          track.setAttribute('role', 'img'); track.setAttribute('aria-label', `${names[i]} · ${value[series] === null ? 'unavailable' : value[series]} tasks ${name}`);
+        }
+        row.append(tracks, counts); bars.appendChild(row);
+      });
+      return;
+    }
     model.weekdays(data, key, through(), period()).forEach((a, i) => {
       const row = element('div', undefined, 'insights-bar'), track = element('div', undefined, 'insights-bar-track'), fill = element('span');
       fill.style.width = (a.logged === null || !a.total ? 0 : a.logged / a.total * 100) + '%'; track.appendChild(fill);
