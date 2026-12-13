@@ -5,3 +5,5 @@
 .insights-spoke{cursor:pointer;outline:none}.insights-spoke:focus-visible circle{stroke:var(--teal);stroke-width:3}
 
 .insights-todo-legend{margin-bottom:2px}.insights-todo-legend .created i,.insights-todo-tracks .created span{background:#5877b8}.insights-todo-legend .completed i,.insights-todo-tracks .completed span{background:var(--teal)}.insights-todo-bar{grid-template-columns:30px minmax(0,1fr) 32px}.insights-todo-tracks,.insights-todo-counts{display:grid;gap:5px}.insights-todo-tracks .insights-bar-track{height:10px}.insights-todo-counts{line-height:10px;font-size:11px;text-align:right}.insights-todo-counts .created{color:#45629e}.insights-todo-counts .completed{color:var(--teal-dark)}
+
+#insights-time-todo-legend[hidden]{display:none}.insights-heatmap button.insights-todo-time{display:grid;grid-template-rows:1fr 1fr;gap:2px;padding:2px;background:transparent;min-height:48px}.insights-todo-time span{display:flex;align-items:center;justify-content:center;border-radius:3px;min-height:21px}.insights-todo-time .created{color:#45629e}.insights-todo-time .completed{color:var(--teal-dark)}

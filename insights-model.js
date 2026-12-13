@@ -60,8 +60,9 @@
     }
     events.sort((a, b) => a.completedAt - b.completedAt);
     for (const value of rows.values()) value.events.sort((a, b) => a.completedAt - b.completedAt);
-    const taskCreations = input.todosLoaded && Array.isArray(input.todoCreatedAt) ? input.todoCreatedAt.filter(positive).map(value => dateKey(new Date(value))).filter(validDate) : [];
-    return { rows, events, known, taskCreations, todosLoaded: input.todosLoaded === true };
+    const taskCreationTimes = input.todosLoaded && Array.isArray(input.todoCreatedAt) ? input.todoCreatedAt.filter(value => positive(value) && validDate(dateKey(new Date(value)))) : [];
+    const taskCreations = taskCreationTimes.map(value => dateKey(new Date(value)));
+    return { rows, events, known, taskCreations, taskCreationTimes, todosLoaded: input.todosLoaded === true };
   }
   const available = (data, key) => key === 'todo' ? data.todosLoaded : data.known.has(key);
   function days(data, end, length) {
@@ -92,6 +93,16 @@
     for (const row of days(data, end, length)) result[weekday(row.date)].completed += row.tasks || 0;
     return result;
   }
+  function todoTimes(data, end, length) {
+    const start = shift(end, 1 - length), cells = Array.from({ length: 7 }, () => Array.from({length:4}, () => ({created:0,completed:0})));
+    if (!data.todosLoaded) return cells;
+    for (const stamp of data.taskCreationTimes) {
+      const time = new Date(stamp), date = dateKey(time);
+      if (date >= start && date <= end) cells[weekday(date)][Math.floor(time.getHours() / 6)].created++;
+    }
+    for (const event of data.events) if (event.kind === 'todo' && event.date >= start && event.date <= end) cells[weekday(event.date)][Math.floor(event.hour / 6)].completed++;
+    return cells;
+  }
   function times(data, kind, end, length) {
     const start = shift(end, 1 - length), cells = Array.from({ length: 7 }, () => [0, 0, 0, 0]);
     for (const event of data.events) if (event.date >= start && event.date <= end && (kind === 'all' || kind === event.kind)) cells[weekday(event.date)][Math.floor(event.hour / 6)]++;
@@ -116,5 +127,5 @@
       return { start, end: until, value };
     });
   }
-  return { activities, dateKey, validDate, shift, weekday, build, available, days, compare, weekdays, todoWeekdays, times, overlap, weeks };
+  return { activities, dateKey, validDate, shift, weekday, build, available, days, compare, weekdays, todoWeekdays, todoTimes, times, overlap, weeks };
 });

@@ -72,3 +72,11 @@ test('weekday task bars count additions and completions separately within the se
  assert.deepEqual(bars[0],{created:2,completed:1});assert.deepEqual(bars[1],{created:1,completed:3});assert.deepEqual(bars[6],{created:0,completed:0});
  assert.deepEqual(model.todoWeekdays(model.build({todosLoaded:false,todoCreatedAt:[stamp(7)]}),'2026-12-13',7)[0],{created:null,completed:null});
 });
+test('task time bins distinguish added and completed events using local hours',()=>{
+ const stamp=(day,hour)=>new Date(2026,11,day,hour,30).getTime();
+ const data=model.build({todosLoaded:true,todoCreatedAt:[stamp(7,1),stamp(7,7),stamp(7,7),stamp(14,7)],events:[{kind:'todo',completedAt:stamp(7,19)},{kind:'pomodoro',completedAt:stamp(7,7)}]});
+ const cells=model.todoTimes(data,'2026-12-13',7);
+ assert.deepEqual(cells[0][0],{created:1,completed:0});assert.deepEqual(cells[0][1],{created:2,completed:0});assert.deepEqual(cells[0][3],{created:0,completed:1});
+ assert.equal(cells.flat().reduce((sum,c)=>sum+c.created+c.completed,0),4);
+ assert.equal(model.todoTimes(model.build({todosLoaded:false}),'2026-12-13',7).flat().reduce((sum,c)=>sum+c.created+c.completed,0),0);
+});

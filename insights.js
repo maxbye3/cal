@@ -19,6 +19,7 @@
   for (const select of root.querySelectorAll('.insights-activities')) {
     for (const a of model.activities) { const option = document.createElement('option'); option.value = a.key; option.textContent = a.label; select.appendChild(option); }
   }
+  $('time-kind').value = 'todo';
   $('weekday-activity').value = 'todo';
   $('weekday-activity').querySelector('option[value="todo"]').textContent = 'Todos'; $('pair-a').value = 'quietMoment'; $('pair-b').value = 'exercised';
   function element(tag, text, className) {
@@ -109,19 +110,36 @@
     });
   }
   function renderTimes() {
-    const kind = $('time-kind').value, cells = model.times(data, kind, through(), period()), max = Math.max(1, ...cells.flat()), total = cells.flat().reduce((a, b) => a + b, 0);
+    const kind = $('time-kind').value, isTodo = kind === 'todo';
+    const cells = isTodo ? model.todoTimes(data, through(), period()) : model.times(data, kind, through(), period());
+    const counts = isTodo ? cells.flat().flatMap(cell => [cell.created, cell.completed]) : cells.flat();
+    const max = Math.max(1, ...counts), total = counts.reduce((a, b) => a + b, 0);
+    $('time-todo-legend').hidden = !isTodo;
     const heat = $('times'); heat.replaceChildren(element('span'));
     ['00–06', '06–12', '12–18', '18–24'].forEach((text, i) => { const title = element('div', ['Night', 'Morning', 'Afternoon', 'Evening'][i], 'insights-hour'); title.appendChild(element('span', text)); heat.appendChild(title); });
+    const detail = (i, j, count) => `${names[i]} · ${String(j * 6).padStart(2, '0')}:00–${String((j + 1) * 6).padStart(2, '0')}:00 · ${isTodo ? `${count.created} added · ${count.completed} completed` : `${count} completions`}`;
     names.forEach((name, i) => {
       heat.appendChild(element('span', name));
       cells[i].forEach((count, j) => {
-        const button = element('button', count); button.type = 'button'; button.style.background = count ? `rgba(17,127,108,${.12 + .6 * count / max})` : '#f4f7f8';
-        if (count / max > .65) button.style.color = 'white';
-        button.setAttribute('aria-label', `${name} ${j * 6}:00–${(j + 1) * 6}:00 · ${count} completions`); button.setAttribute('aria-pressed', String(heatCell === i + '-' + j));
-        button.addEventListener('click', () => { heatCell = i + '-' + j; renderTimes(); $('time-detail').textContent = `${name} · ${String(j * 6).padStart(2, '0')}:00–${String((j + 1) * 6).padStart(2, '0')}:00 · ${count} completions`; }); heat.appendChild(button);
+        const button = element('button', isTodo ? undefined : count); button.type = 'button';
+        if (isTodo) {
+          button.className = 'insights-todo-time';
+          for (const [series, rgb] of [['created', '88,119,184'], ['completed', '17,127,108']]) {
+            const value = element('span', data.todosLoaded ? String(count[series]) : '—', series);
+            value.style.background = count[series] ? `rgba(${rgb},${.12 + .6 * count[series] / max})` : '#f4f7f8';
+            if (count[series] / max > .65) value.style.color = 'white';
+            button.appendChild(value);
+          }
+        } else {
+          button.style.background = count ? `rgba(17,127,108,${.12 + .6 * count / max})` : '#f4f7f8';
+          if (count / max > .65) button.style.color = 'white';
+        }
+        button.setAttribute('aria-label', isTodo && !data.todosLoaded ? `${name} · Task data unavailable` : detail(i, j, count)); button.setAttribute('aria-pressed', String(heatCell === i + '-' + j));
+        button.addEventListener('click', () => { heatCell = i + '-' + j; renderTimes(); }); heat.appendChild(button);
       });
     });
-    $('time-detail').textContent = kind === 'todo' && !data.todosLoaded ? 'Task data unavailable' : `${total} timestamped completions${kind === 'all' && !data.todosLoaded ? ' · Tasks unavailable' : ''}`;
+    const selected = heatCell?.split('-').map(Number);
+    $('time-detail').textContent = isTodo && !data.todosLoaded ? 'Task data unavailable' : selected && cells[selected[0]]?.[selected[1]] !== undefined ? detail(selected[0], selected[1], cells[selected[0]][selected[1]]) : isTodo ? `${cells.flat().reduce((sum, cell) => sum + cell.created, 0)} added · ${cells.flat().reduce((sum, cell) => sum + cell.completed, 0)} completed` : `${total} timestamped completions${kind === 'all' && !data.todosLoaded ? ' · Tasks unavailable' : ''}`;
     $('timezone').textContent = Intl.DateTimeFormat().resolvedOptions().timeZone;
   }
   function renderTimeline() {
