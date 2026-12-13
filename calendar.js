@@ -40,25 +40,84 @@ const elements = Object.fromEntries(['monthLabel','calendarGrid','previousMonth'
     )]));
   }
 
-  CHECKINS.forEach(({key, label, buttonLabel}) => {
-    document.querySelector('#checkin-' + key).addEventListener('click', () => {
-      if (window.CALENDAR_FIREBASE_ONLY) { void window.CalendarCloud?.checkin(key, dateKey(new Date())); return; }
-      const checkins = loadCheckins();
-      const date = dateKey(new Date());
-      if (checkins[key].has(date)) return;
-      checkins[key].add(date);
-      try {
+  const pendingCheckins = new Set();
+  async function saveCheckin(key, date, status = document.querySelector('#checkin-status')) {
+    const type = CHECKINS.find(type => type.key === key);
+    const parsed = new Date(date + 'T12:00:00');
+    const operation = key + ':' + date;
+    if (!type || dateKey(parsed) !== date || date > dateKey(new Date()) || pendingCheckins.has(operation) || getCalendarCompletions()[key].has(date)) return;
+    if (window.CALENDAR_FIREBASE_ONLY && !window.CalendarCloud?.writable) return;
+    pendingCheckins.add(operation);
+    let saved = false;
+    try {
+      if (window.CALENDAR_FIREBASE_ONLY) saved = await window.CalendarCloud.checkin(key, date);
+      else {
+        const checkins = loadCheckins();
+        checkins[key].add(date);
         localStorage.setItem(CHECKIN_KEY, JSON.stringify(Object.fromEntries(
           CHECKINS.map(({key}) => [key, [...checkins[key]]])
         )));
-      } catch {
-        document.querySelector('#checkin-status').textContent = 'Your browser could not save this stamp. Please try again.';
-        return;
+        saved = true;
       }
+    } catch { /* Keep confirmed history unchanged when a save fails. */ }
+    finally {
+      pendingCheckins.delete(operation);
       refreshCalendar();
-      document.querySelector('#checkin-status').textContent = label + ' stamped for today.';
+      const dateLabel = parsed.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+      if (!status.dataset.date || status.dataset.date === date) status.textContent = saved ? type.label + ' stamped for ' + dateLabel + '.' : 'We could not save this stamp. Please try again.';
+    }
+  }
+
+  CHECKINS.forEach(({key}) => {
+    document.querySelector('#checkin-' + key).addEventListener('click', () => {
+      void saveCheckin(key, dateKey(new Date()));
     });
   });
+
+  function renderDayCheckins(date, container, status) {
+    status.dataset.date = date;
+    container.hidden = date > dateKey(new Date());
+    if (container.hidden) {
+      container.dataset.date = date;
+      container.replaceChildren();
+      status.textContent = '';
+      return;
+    }
+    if (container.dataset.date !== date) {
+      container.dataset.date = date;
+      container.replaceChildren();
+      status.textContent = '';
+      const dateLabel = new Date(date + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+      CHECKINS.forEach(type => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.setAttribute('aria-label', 'Add ' + type.label + ' stamp for ' + dateLabel);
+        button.setAttribute('title', type.label);
+        if (type.icon) {
+          const icon = document.createElement('img');
+          icon.src = type.icon; icon.alt = ''; icon.width = 32; icon.height = 32;
+          button.appendChild(icon);
+        } else {
+          const symbol = document.createElement('span');
+          symbol.setAttribute('aria-hidden', 'true'); symbol.textContent = type.symbol;
+          button.appendChild(symbol);
+        }
+        button.addEventListener('click', async () => {
+          button.disabled = true;
+          await saveCheckin(type.key, date, status);
+          if (container.dataset.date === date) renderDayCheckins(date, container, status);
+        });
+        container.appendChild(button);
+      });
+    }
+    const completions = getCalendarCompletions();
+    CHECKINS.forEach(({key}, index) => {
+      const button = container.children[index];
+      const stamped = completions[key].has(date);
+      button.disabled = stamped || pendingCheckins.has(key + ':' + date) || Boolean(window.CALENDAR_FIREBASE_ONLY && !window.CalendarCloud?.writable);
+      button.setAttribute('aria-pressed', String(stamped));
+    });
+  }
 
   function albumDays() {
     const saved = read('exercise-album-snapshot-v1');
@@ -295,7 +354,7 @@ window.addEventListener('calendar:cloud-status', () => CHECKINS.forEach(({key}) 
 window.addEventListener('focus', refreshCalendar);
 window.addEventListener('gacha:calendar', () => document.querySelector('#gacha-collection').scrollIntoView({behavior:'smooth'}));
 window.setInterval(refreshCalendar, 60000);
-window.CalendarHistory = { read: getCalendarCompletions, legacy: getLocalCalendarCompletions, renderDayStamps(key, container) {
+window.CalendarHistory = { read: getCalendarCompletions, legacy: getLocalCalendarCompletions, renderDayCheckins, renderDayStamps(key, container) {
   const completions = getCalendarCompletions();
   const counts = {katakana:null, listening:null, kanji:null, burns:0, ...completions.dailyCounts[key]};
   const types = STAMP_TYPES.filter(type => completions[type.key]?.has(key) || counts[type.key] > 0 || type.key === 'katakana' && counts.katakanaAccuracy);

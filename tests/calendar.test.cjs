@@ -14,7 +14,7 @@ function launch(saved = new Map(), clock = {now: new Date(2026, 11, 3, 12).getTi
   const storage={getItem:k=>saved.get(k)||null,setItem:(k,v)=>saved.set(k,v)};
   const window={CALENDAR_FIREBASE_ONLY:!!cloud,CalendarCloud:cloud,PracticeUI:{hats(){const activity=JSON.parse(saved.get('gettysburg-activity-v1')||'{}'); return new Set(Object.keys(activity));}},PracticeGacha:{update(c){completions=c;}},addEventListener:(type,fn)=>events[type]=fn,setInterval(){}};
   vm.runInNewContext(fs.readFileSync(path.join(root,'calendar.js'),'utf8'),{Date:Clock,Intl,localStorage:storage,window,document:{getElementById:id=>nodes[id],querySelector:s=>nodes[s.slice(1)],createElement:node}});
-  return {nodes,saved,events,clock,storage,completions:()=>completions,cell:date=>nodes['calendar-grid'].children.find(c=>c.dataset.date===date)};
+  return {nodes,saved,events,clock,storage,history:window.CalendarHistory,completions:()=>completions,cell:date=>nodes['calendar-grid'].children.find(c=>c.dataset.date===date)};
 }
 test('icons stamp once, survive reload, and become available after midnight',()=>{
  let app=launch();
@@ -22,6 +22,56 @@ test('icons stamp once, survive reload, and become available after midnight',()=
  app=launch(app.saved);for(const key of keys)assert.equal(app.nodes['checkin-'+key].disabled,true);
  app.clock.now=new Date(2026,11,4,1).getTime();app.events.focus();for(const key of keys)assert.equal(app.nodes['checkin-'+key].disabled,false);
  assert.equal(app.nodes['calendar-grid'].children.length,42);
+});
+
+test('past-day controls save all six stamps to that date, preserve today, and reload without duplicates',async()=>{
+ const app=launch(),container=app.nodes['journal-checkins'],status=app.nodes['journal-checkin-status'];
+ app.nodes['checkin-exercised'].click();
+ app.history.renderDayCheckins('2026-11-30',container,status);
+ assert.equal(container.hidden,false);assert.equal(container.children.length,6);
+ for(let i=0;i<keys.length;i++){
+  const button=container.children[i];assert.match(button.attributes['aria-label'],/30 November 2026/);
+  await button.click();await button.click();
+  assert.equal(button.disabled,true);assert.equal(button.attributes['aria-pressed'],'true');
+  assert.equal(JSON.parse(app.saved.get('practice-checkins-v1'))[keys[i]].filter(date=>date==='2026-11-30').length,1);
+ }
+ assert.deepEqual(JSON.parse(app.saved.get('practice-checkins-v1')).exercised,['2026-12-03','2026-11-30']);
+ assert.equal(app.nodes['checkin-aiInvestment'].disabled,false);
+ app.nodes['previous-month'].click();assert.match(app.cell('2026-11-30').attributes['aria-label'],/Supplement/);
+ const reload=launch(app.saved);reload.history.renderDayCheckins('2026-11-30',reload.nodes['journal-checkins'],reload.nodes['journal-checkin-status']);
+ for(const button of reload.nodes['journal-checkins'].children)assert.equal(button.disabled,true);
+ app.history.renderDayCheckins('2026-12-04',container,status);assert.equal(container.hidden,true);
+ assert.equal(container.children.length,0);assert.equal(app.completions().aiInvestment.has('2026-12-04'),false);
+});
+
+test('backdated Firebase saves wait for confirmation, reject duplicate clicks, and recover from failures',async()=>{
+ const data=Object.fromEntries([...keys,'gettysburg','gettysburgComplete','burns','katakana','listening','kanji','pomodoro'].map(key=>[key,new Set()]));
+ data.dailyCounts={};data.kanjiStats={};let resolve,result=false,writes=[];
+ const cloud={read:()=>data,writable:true,async checkin(key,date){writes.push({key,date});await new Promise(done=>resolve=done);if(result)data[key].add(date);return result;}};
+ const app=launch(new Map(),undefined,cloud),container=app.nodes['journal-checkins'],status=app.nodes['journal-checkin-status'];
+ app.history.renderDayCheckins('2026-12-01',container,status);
+ const button=container.children[2],pending=button.click();await button.click();
+ assert.equal(button.disabled,true);assert.equal(writes.length,1);assert.equal(data.exercised.size,0);
+ resolve();await pending;assert.equal(button.disabled,false);assert.match(status.textContent,/could not save/);
+ result=true;const retry=button.click();resolve();await retry;
+ assert.equal(button.disabled,true);assert.equal(data.exercised.has('2026-12-01'),true);assert.equal(data.exercised.has('2026-12-03'),false);
+ assert.deepEqual(writes,[{key:'exercised',date:'2026-12-01'},{key:'exercised',date:'2026-12-01'}]);
+ cloud.writable=false;app.history.renderDayCheckins('2026-12-02',container,status);
+ for(const item of container.children)assert.equal(item.disabled,true);
+ await container.children[0].click();assert.equal(writes.length,2);
+});
+
+test('finishing a stamp save keeps the newly opened date selected',async()=>{
+ const data=Object.fromEntries([...keys,'gettysburg','gettysburgComplete','burns','katakana','listening','kanji','pomodoro'].map(key=>[key,new Set()]));
+ data.dailyCounts={};data.kanjiStats={};let resolve;
+ const app=launch(new Map(),undefined,{read:()=>data,writable:true,async checkin(key,date){await new Promise(done=>resolve=done);data[key].add(date);return true;}});
+ const container=app.nodes['journal-checkins'],status=app.nodes['journal-checkin-status'];
+ app.history.renderDayCheckins('2026-12-01',container,status);const pending=container.children[0].click();
+ app.history.renderDayCheckins('2026-12-02',container,status);resolve();await pending;
+ assert.equal(container.dataset.date,'2026-12-02');assert.equal(status.textContent,'');
+ assert.equal(container.children[0].attributes['aria-pressed'],'false');
+ const next=container.children[1].click();app.history.renderDayCheckins('2026-12-04',container,status);resolve();await next;
+ assert.equal(container.dataset.date,'2026-12-04');assert.equal(container.hidden,true);assert.equal(container.children.length,0);assert.equal(status.textContent,'');
 });
 test('existing stamps and scores appear without rewriting practice history',()=>{
  const saved=new Map([

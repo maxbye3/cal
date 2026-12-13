@@ -8,7 +8,10 @@
     .map(date => `${date}\n${values[date]}`).join('\n\n');
   const canEdit = () => window.CalendarCloud?.loaded === true;
   function stamps() {
-    if (selected) window.CalendarHistory?.renderDayStamps(selected, $('journal-stamps'));
+    if (selected) {
+      window.CalendarHistory?.renderDayStamps(selected, $('journal-stamps'));
+      window.CalendarHistory?.renderDayCheckins(selected, $('journal-checkins'), $('journal-checkin-status'));
+    }
   }
   function combined() {
     if (!selected) return;
@@ -91,7 +94,7 @@
     decorate(cell, date, sunday) {
       const button = document.createElement('button'); button.type = 'button'; button.className = 'journal-day';
       const hasEntry = Boolean(entries()[date]?.trim());
-      button.setAttribute('aria-label', `${sunday ? 'Combine earlier entries' : 'Open daily entry'} for ${date}`);
+      button.setAttribute('aria-label', `Open stamps and ${sunday ? 'combined entries' : 'daily entry'} for ${date}`);
       button.addEventListener('click', () => open(date));
       cell.appendChild(button);
       if (hasEntry) {
