@@ -6,7 +6,7 @@ Production: https://maxbye.co/cal/. Publish through `maxbye3/max-game`’s **Dep
 
 ## Firebase is authoritative
 
-The calendar reads `calendar/calendar` in Firebase project `maxbye-b0852`. Confirmed server snapshots replace the displayed stamps, counts and capsules, including changes from another device. Signed-out pages load the calendar read only. Only the verified owner can write. Check-ins and capsule collection save automatically with transactions and server confirmation. Offline pages can show the last confirmed data with an offline status, but cannot create device-only successes. Denied writes leave confirmed Firebase data unchanged.
+The calendar reads `calendar/calendar` in Firebase project `maxbye-b0852`. Confirmed server snapshots replace the displayed stamps, counts and capsules, including changes from another device. Signed-out pages load the calendar read only without diary entries. Only the verified owner can write. Check-ins and capsule collection save automatically with transactions and server confirmation. Offline pages can show the last confirmed data with an offline status, but cannot create device-only successes. Denied writes leave confirmed Firebase data unchanged.
 
 There is no Upload calendar action. Old browser history remains untouched for recovery, but is never imported over an existing database calendar or treated as the current calendar. `calendar-backup.js` now normalizes and merges capsule rewards; it does not provide an upload UI.
 
@@ -18,8 +18,16 @@ Google sign-in must be enabled in Firebase Authentication, with `maxbye.co` list
 
 ```
 match /calendar/calendar {
-  allow read: if true;
+  allow get: if !resource.data.keys().hasAny(['journalEntries']);
+  allow read: if request.auth != null
+    && request.auth.token.email_verified == true
+    && request.auth.token.email == 'maxbye@gmail.com';
   allow write: if request.auth != null
+    && request.auth.token.email_verified == true
+    && request.auth.token.email == 'maxbye@gmail.com';
+}
+match /calendar/diary {
+  allow read, write: if request.auth != null
     && request.auth.token.email_verified == true
     && request.auth.token.email == 'maxbye@gmail.com';
 }
@@ -42,9 +50,9 @@ Run `node --test tests/*.test.cjs`. Firebase contract tests cover signed-out and
 
 ## Daily journal
 
-Click a day in either view to open its stamps and entry. Today and past dates include the six icon-only manual check-in controls, so missed stamps can be added directly to their original date. Already stamped controls are disabled; future dates have no add controls. Backdated check-ins use the same confirmed Firebase transaction as today's check-ins and preserve journal drafts, practice counts and other dates. Dates show a notebook stamp only when a nonempty entry has been saved to Firebase; blank dates have no journal label or stamp. The verified Max session can edit; the large **Save entry** button at the bottom saves only when clicked, using Firebase transactions with a comparison against the last loaded text to reject stale-device overwrites. Typing, pausing, leaving the text box and closing never trigger a save. Edits made during a save wait for another click. Entries live in `journalEntries` on the existing calendar document. Failed and offline saves retain the open draft, and unsaved drafts block accidental closing. No journal content is written to browser storage.
+Click a day in either view to open its stamps and entry. Today and past dates include the six icon-only manual check-in controls, so missed stamps can be added directly to their original date. Already stamped controls are disabled; future dates have no add controls. Backdated check-ins use the same confirmed Firebase transaction as today's check-ins and preserve journal drafts, practice counts and other dates. Dates show a notebook stamp only when a nonempty entry has been saved to Firebase; blank dates have no journal label or stamp. The verified Max session can edit; the large **Save entry** button at the bottom saves only when clicked, using Firebase transactions with a comparison against the last loaded text to reject stale-device overwrites. Typing, pausing, leaving the text box and closing never trigger a save. Edits made during a save wait for another click. Entries live in `journalEntries` on the private `calendar/diary` document. The owner’s calendar automatically migrates legacy entries in one transaction, copying entries into the private document and removing the legacy field. Failed and offline saves retain the open draft, and unsaved drafts block accidental closing. No journal content is written to browser storage.
 
-Sunday also opens a cumulative combined entry containing every nonempty daily entry strictly before that Sunday, sorted by date with dated headings. It is generated from the originals each time, never includes another compilation, and can be downloaded as text. Sunday has its own daily entry too. Other users get read-only controls; journal editing stays restricted to Max. Public calendar reading includes saved journal entries.
+Sunday also opens a cumulative combined entry containing every nonempty daily entry strictly before that Sunday, sorted by date with dated headings. It is generated from the originals each time, never includes another compilation, and can be downloaded as text. Sunday has its own daily entry too. Visitors can open a day to see its stamps. Journal text, entry indicators, and journal counts are available only to Max.
 
 The checklist stamp shows the number of completed tasks per local day from the to-do app’s confirmed `sharedTodos/tasks` records, including archived tasks with completion timestamps. It updates when tasks are completed or unchecked. Undated legacy tasks are excluded. Month shows a compact count; week and the day entry show the completed count beside the icon. This derived stamp is changed through the to-do app.
 

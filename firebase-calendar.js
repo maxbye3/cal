@@ -1,13 +1,14 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js';
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
-import { getFirestore, doc, runTransaction, serverTimestamp, getDocFromServer, onSnapshot } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
+import { getFirestore, doc, runTransaction, serverTimestamp, deleteField, getDocFromServer, onSnapshot } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
 
 const app = initializeApp({apiKey:'AIzaSyAYu4teVOnU2Hzg_ImPRGxMIiCu7gMOwQg',authDomain:'maxbye-b0852.firebaseapp.com',projectId:'maxbye-b0852',storageBucket:'maxbye-b0852.firebasestorage.app',messagingSenderId:'57012876259',appId:'1:57012876259:web:c028eede6f0ddaa015a6d6'});
-const auth = getAuth(app), db = getFirestore(app), target = doc(db, 'calendar', 'calendar');
+const auth = getAuth(app), db = getFirestore(app), target = doc(db, 'calendar', 'calendar'), diary = doc(db, 'calendar', 'diary');
 const operations = new Set();
 const link = document.querySelector('#owner-login'), status = document.querySelector('#owner-status');
 const categories = ['aiInvestment','quietMoment','exercised','countries','flossing','creatine','gettysburg','gettysburgComplete','burns','katakana','listening','kanji','pomodoro'];
 let todoCounts = {}, todoEvents = [], todoCreatedAt = [], todosLoaded = false, unsubscribeTodos;
+let diaryEntries = {}, diaryReady = false, unsubscribeDiary;
 let data = {}, ready = false, busy = 0, generation = 0, unsubscribe;
 const owner = user => user?.email?.toLowerCase() === 'maxbye@gmail.com' && user.emailVerified;
 const emit = () => window.dispatchEvent(new Event('calendar:cloud'));
@@ -36,7 +37,8 @@ window.CalendarCloud = {
     for (const [date, count] of Object.entries(todoCounts)) dailyCounts[date] = {...dailyCounts[date], todo: count};
     return { todo: new Set(Object.keys(todoCounts)), ...Object.fromEntries(categories.map(key => [key,new Set(Object.entries(data.stamps?.[key] || {}).filter(([,earned]) => earned === true).map(([date]) => date))])), dailyCounts, kanjiStats: data.kanjiStats || {} };
   },
-  entries() { return data.journalEntries || {}; },
+  get diaryReady() { return owner(auth.currentUser) && diaryReady; },
+  entries() { return this.diaryReady ? diaryEntries : {}; },
   insights() {
     if (!ready) return null;
     const events = [...todoEvents];
@@ -47,13 +49,13 @@ window.CalendarCloud = {
     return { completions: this.read(), entries: this.entries(), events, todoCreatedAt: [...todoCreatedAt], todosLoaded };
   },
   async saveEntry(date, text, expected = '') {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || typeof text !== 'string' || text.length > 50000) return false;
+    if (!this.diaryReady || !/^\d{4}-\d{2}-\d{2}$/.test(date) || typeof text !== 'string' || text.length > 50000) return false;
     return trackedWrite(current => {
       const saved = current.journalEntries?.[date] || '';
       if (saved === text) return null;
       if (saved !== expected) throw new Error('Entry changed on another device');
       return { journalEntries: { [date]: text } };
-    });
+    }, diary);
   },
   capsules() {
     const saved = data.capsules || {};
@@ -77,8 +79,8 @@ window.CalendarCloud = {
     });
   },
 };
-function trackedWrite(patch) {
-  const operation = write(patch).catch(error => { showError(error); return false; });
+function trackedWrite(patch, ref = target) {
+  const operation = write(patch, ref).catch(error => { showError(error); return false; });
   operations.add(operation);
   void operation.then(() => operations.delete(operation));
   return operation;
@@ -91,32 +93,70 @@ learn?.addEventListener('click', async event => {
   while (operations.size) saved = (await Promise.all([...operations])).every(Boolean) && saved;
   if (saved) location.assign(learn.href);
 });
-async function write(patch) {
+async function write(patch, ref) {
   if (!owner(auth.currentUser) || !ready || !navigator.onLine) { renderStatus(); return false; }
   const token = generation, uid = auth.currentUser.uid;
   busy++; renderStatus(); window.dispatchEvent(new Event('calendar:cloud-status'));
   try {
     await runTransaction(db, async transaction => {
-      const current = await transaction.get(target);
+      const current = await transaction.get(ref);
       if (token !== generation || auth.currentUser?.uid !== uid || !owner(auth.currentUser)) throw new Error('Account changed');
       const changes = patch(current.data() || {});
-      if (changes) transaction.set(target, { ...changes, updatedAt: serverTimestamp() }, { merge: true });
+      if (changes) transaction.set(ref, { ...changes, updatedAt: serverTimestamp() }, { merge: true });
     });
     // Confirm against the server; device state never becomes a successful save by itself.
-    const confirmed = await getDocFromServer(target);
+    const confirmed = await getDocFromServer(ref);
     if (token !== generation) return false;
-    apply(confirmed.data());
+    if (ref === diary) { diaryEntries = confirmed.data()?.journalEntries || {}; emit(); }
+    else apply(confirmed.data());
     return true;
   } catch (error) { if (token === generation) showError(error); return false; }
   finally { busy--; if (token === generation) { if (ready && !busy && navigator.onLine && status.textContent === 'Saving…') renderStatus(); window.dispatchEvent(new Event('calendar:cloud-status')); } }
 }
+function clearDiary() {
+  unsubscribeDiary?.();
+  unsubscribeDiary = undefined;
+  diaryEntries = {};
+  diaryReady = false;
+}
+async function connectDiary(user, token, legacy) {
+  if (legacy) {
+    await runTransaction(db, async transaction => {
+      const source = await transaction.get(target);
+      const existing = await transaction.get(diary);
+      if (token !== generation || auth.currentUser?.uid !== user.uid || !owner(auth.currentUser)) throw new Error('Account changed');
+      const entries = source.data()?.journalEntries;
+      if (entries === undefined) return;
+      transaction.set(diary, { journalEntries: { ...entries, ...existing.data()?.journalEntries } }, { merge: true });
+      transaction.update(target, { journalEntries: deleteField() });
+    });
+  }
+  const confirmed = await getDocFromServer(diary);
+  if (token !== generation) return;
+  function applyDiary(snapshot) {
+    diaryEntries = snapshot.data()?.journalEntries || {};
+    diaryReady = true;
+    emit();
+  }
+  applyDiary(confirmed);
+  unsubscribeDiary = onSnapshot(diary, { includeMetadataChanges: true }, snapshot => {
+    if (token === generation && !snapshot.metadata.hasPendingWrites && !snapshot.metadata.fromCache) applyDiary(snapshot);
+  }, error => {
+    if (token !== generation) return;
+    clearDiary(); showError(error); emit();
+  });
+}
 async function connect(user) {
   const token = ++generation;
+  clearDiary();
   unsubscribe?.(); unsubscribe = undefined; unsubscribeTodos?.(); unsubscribeTodos = undefined; todoCounts = {}; todoEvents = []; todoCreatedAt = []; todosLoaded = false; ready = false; data = {}; emit(); renderStatus();
   try {
     let snapshot = await getDocFromServer(target);
     if (token !== generation) return;
     apply(snapshot.data());
+    if (owner(user)) void connectDiary(user, token, Object.hasOwn(snapshot.data() || {}, 'journalEntries')).catch(error => {
+      if (token === generation) { clearDiary(); showError(error); emit(); }
+    });
     unsubscribeTodos = onSnapshot(doc(db, 'sharedTodos', 'tasks'), { includeMetadataChanges: true }, snapshot => {
       if (token !== generation || snapshot.metadata.hasPendingWrites || snapshot.metadata.fromCache) return;
       todoCounts = {}; todoEvents = []; todoCreatedAt = [];
@@ -159,6 +199,6 @@ link.addEventListener('click', async event => {
     await signInWithPopup(auth, provider);
   } catch (error) { showError(error); }
 });
-onAuthStateChanged(auth, connect, error => { generation++; ready = false; data = {}; todoCounts = {}; todoEvents = []; todoCreatedAt = []; todosLoaded = false; unsubscribeTodos?.(); unsubscribe?.(); showError(error); emit(); });
+onAuthStateChanged(auth, connect, error => { generation++; clearDiary(); ready = false; data = {}; todoCounts = {}; todoEvents = []; todoCreatedAt = []; todosLoaded = false; unsubscribeTodos?.(); unsubscribe?.(); showError(error); emit(); });
 window.addEventListener('offline', () => { renderStatus(); emit(); });
 window.addEventListener('online', () => { void connect(auth.currentUser); });

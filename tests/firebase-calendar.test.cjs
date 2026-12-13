@@ -2,22 +2,22 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const root=path.resolve(__dirname,'..');
 const owner={uid:'max',email:'maxbye@gmail.com',emailVerified:true};
 const settle=async()=>{for(let i=0;i<8;i++)await new Promise(r=>setImmediate(r));};
-function setup(initial={}){
- let data=structuredClone(initial),authCallback,snapshotCallback,todoCallback,deny=false,writes=0;
+function setup(initial={}, privateEntries={}){
+ let diaryData={journalEntries:structuredClone(privateEntries)},data=structuredClone(initial),authCallback,snapshotCallback,todoCallback,deny=false,writes=0;
  const auth={currentUser:null},events={};const link={addEventListener(_,fn){this.click=fn;}},status={textContent:''};
  function merge(a,b){for(const [k,v]of Object.entries(b)){if(v&&typeof v==='object'&&!Array.isArray(v))a[k]=merge(a[k]&&typeof a[k]==='object'?a[k]:{},v);else a[k]=v;}return a;}
- const snapshot=()=>({data:()=>structuredClone(data),exists:()=>true,metadata:{fromCache:false,hasPendingWrites:false}});
+ const snapshot=(ref)=>({data:()=>structuredClone(ref?.[1]==='diary'?diaryData:data),exists:()=>true,metadata:{fromCache:false,hasPendingWrites:false}});
  const ctx={console,Date,JSON,Set,Object,Promise,Error,Event:class{constructor(type){this.type=type;}},navigator:{onLine:true},
  document:{querySelector:s=>s==='.go-learn'?null:s==='#owner-login'?link:status},localStorage:{getItem:()=>'{"doNotImport":true}',setItem(){throw Error('Must not write local history');}},
- initializeApp:()=>({}),getAuth:()=>auth,getFirestore:()=>({}),doc:(_,...parts)=>{assert.ok(JSON.stringify(parts)==='["calendar","calendar"]'||JSON.stringify(parts)==='["sharedTodos","tasks"]');return parts;},
+ initializeApp:()=>({}),getAuth:()=>auth,getFirestore:()=>({}),doc:(_,...parts)=>{assert.ok(JSON.stringify(parts)==='["calendar","calendar"]'||JSON.stringify(parts)==='["sharedTodos","tasks"]'||JSON.stringify(parts)==='["calendar","diary"]');return parts;},
  GoogleAuthProvider:class{setCustomParameters(){}},signInWithPopup:async()=>{},signOut:async()=>{auth.currentUser=null;await authCallback(null);},onAuthStateChanged:(_,fn)=>authCallback=fn,
- serverTimestamp:()=> 'now',getDocFromServer:async()=>{if(deny)throw {code:'permission-denied'};return snapshot();},
- onSnapshot:(ref,opts,fn)=>{if(ref[0]==='sharedTodos'){todoCallback=fn;return ()=>todoCallback=null;}snapshotCallback=fn;return ()=>snapshotCallback=null;},
- runTransaction:async(_,fn)=>{if(deny)throw {code:'permission-denied'};await fn({get:async()=>snapshot(),set:(_,patch)=>{merge(data,patch);writes++;}});},
+ serverTimestamp:()=> 'now',deleteField:()=>undefined,getDocFromServer:async ref=>{if(deny || ref[1]==='diary' && auth.currentUser!==owner)throw {code:'permission-denied'};return snapshot(ref);},
+ onSnapshot:(ref,opts,fn)=>{if(ref[0]==='sharedTodos'){todoCallback=fn;return ()=>todoCallback=null;}if(ref[1]==='diary')return ()=>{};snapshotCallback=fn;return ()=>snapshotCallback=null;},
+ runTransaction:async(_,fn)=>{if(deny)throw {code:'permission-denied'};await fn({get:async ref=>snapshot(ref),set:(ref,patch)=>{merge(ref[1]==='diary'?diaryData:data,patch);writes++;},update:(_,patch)=>{for(const key of Object.keys(patch))delete data[key];writes++;}});},
  addEventListener:(type,fn)=>{events[type]=fn;},dispatchEvent(){},
  };
  ctx.window=ctx;vm.createContext(ctx);vm.runInContext(fs.readFileSync(path.join(root,'calendar-backup.js'),'utf8'),ctx);vm.runInContext(fs.readFileSync(path.join(root,'firebase-calendar.js'),'utf8').replace(/^import .*;\n/gm,''),ctx);
- return {ctx,link,status,get data(){return data;},get writes(){return writes;},async signin(user=owner){auth.currentUser=user;await authCallback(user);await settle();},deny(value){deny=value;},publish(value,metadata={fromCache:false,hasPendingWrites:false}){data=value;snapshotCallback?.({...snapshot(),metadata});},async click(){await link.click({preventDefault(){}});},events,publishTasks(items,metadata={fromCache:false,hasPendingWrites:false}){todoCallback?.({data:()=>({items}),metadata});}};
+ return {ctx,link,status,get data(){return data;},get diaryData(){return diaryData;},get writes(){return writes;},async signin(user=owner){auth.currentUser=user;await authCallback(user);await settle();},deny(value){deny=value;},publish(value,metadata={fromCache:false,hasPendingWrites:false}){data=value;snapshotCallback?.({...snapshot(),metadata});},async click(){await link.click({preventDefault(){}});},events,publishTasks(items,metadata={fromCache:false,hasPendingWrites:false}){todoCallback?.({data:()=>({items}),metadata});}};
 }
 test('signed-out calendar loads read only, owner can write, sign-out preserves server history',async()=>{
  const app=setup({stamps:{katakana:{'2026-12-03':true}},dailyCounts:{'2026-12-03':{katakana:10}}});
@@ -81,11 +81,11 @@ test('journal entries require owner sign-in, persist exactly, and preserve other
  await app.signin();
  assert.equal(await app.ctx.CalendarCloud.saveEntry('2026-12-02','Second'),true);
  assert.equal(app.ctx.CalendarCloud.entries()['2026-12-02'],'Second');
- assert.equal(app.data.journalEntries['2026-12-01'],'First');assert.equal(app.data.capsules.bestStreak,4);
+ assert.equal(app.data.journalEntries,undefined);assert.equal(app.diaryData.journalEntries['2026-12-01'],'First');assert.equal(app.data.capsules.bestStreak,4);
  assert.equal(await app.ctx.CalendarCloud.saveEntry('2026-12-02','Edited','Second'),true);
  assert.equal(await app.ctx.CalendarCloud.saveEntry('2026-12-02','Stale edit','Second'),false);
- assert.equal(app.data.journalEntries['2026-12-02'],'Edited');
- const reload=setup(app.data);await reload.signin();assert.equal(reload.ctx.CalendarCloud.entries()['2026-12-02'],'Edited');
+ assert.equal(app.diaryData.journalEntries['2026-12-02'],'Edited');
+ const reload=setup(app.data,app.diaryData.journalEntries);await reload.signin();assert.equal(reload.ctx.CalendarCloud.entries()['2026-12-02'],'Edited');
  app.deny(true);assert.equal(await app.ctx.CalendarCloud.saveEntry('2026-12-02','Denied','Edited'),false);
  assert.equal(app.ctx.CalendarCloud.entries()['2026-12-02'],'Edited');
  app.deny(false);app.ctx.navigator.onLine=false;assert.equal(await app.ctx.CalendarCloud.saveEntry('2026-12-02','Offline','Edited'),false);
@@ -109,7 +109,7 @@ for (const category of ['aiInvestment','quietMoment','exercised','countries','fl
  app.deny(false);assert.equal(await app.ctx.CalendarCloud.undoCheckin(category,'2026-12-08'),true);
  assert.equal(app.ctx.CalendarCloud.read()[category].has('2026-12-08'),false);
  assert.ok(app.ctx.CalendarCloud.read()[category].has('2026-12-09'));
- assert.equal(app.data.dailyCounts['2026-12-08'].kanji,12);assert.equal(app.data.journalEntries['2026-12-08'],'Keep me');assert.equal(app.data.capsules.bestStreak,7);
+ assert.equal(app.data.dailyCounts['2026-12-08'].kanji,12);assert.equal(app.diaryData.journalEntries['2026-12-08'],'Keep me');assert.equal(app.data.capsules.bestStreak,7);
  const reloaded=setup(app.data);await reloaded.signin();assert.equal(reloaded.ctx.CalendarCloud.read()[category].has('2026-12-08'),false);
  assert.equal(await app.ctx.CalendarCloud.undoCheckin('kanji','2026-12-08'),false);
  assert.equal(await app.ctx.CalendarCloud.checkin(category,'2026-12-08'),true);
@@ -129,7 +129,7 @@ test('to-do counts follow confirmed dated completions, update on uncheck, and cl
 
 test('insights expose only confirmed task and focus times, clear on sign-out, and never write',async()=>{
  const at=Date.parse('2026-12-10T12:00:00Z');
- const app=setup({stamps:{creatine:{'2026-12-10':true}},journalEntries:{'2026-12-10':'Private journal'},pomodoroSessions:{valid:{completedAt:at,workMinutes:45},undated:{workMinutes:45},invalid:{completedAt:at,workMinutes:0}}});
+ const app=setup({stamps:{creatine:{'2026-12-10':true}},pomodoroSessions:{valid:{completedAt:at,workMinutes:45},undated:{workMinutes:45},invalid:{completedAt:at,workMinutes:0}}});
  assert.equal(app.ctx.CalendarCloud.insights(),null);
  await app.signin();let value=app.ctx.CalendarCloud.insights();
  assert.equal(value.todosLoaded,false);assert.equal(value.events.length,1);assert.equal(value.events[0].kind,'pomodoro');
@@ -138,7 +138,7 @@ test('insights expose only confirmed task and focus times, clear on sign-out, an
  app.publishTasks(tasks);value=app.ctx.CalendarCloud.insights();assert.equal(value.todosLoaded,true);assert.equal(value.events.length,2);assert.equal(value.events.find(e=>e.kind==='todo').label,'Task A');
  app.publishTasks([],{fromCache:false,hasPendingWrites:true});assert.equal(app.ctx.CalendarCloud.insights().events.length,2);
  app.publishTasks([]);assert.equal(app.ctx.CalendarCloud.insights().events.length,1);assert.equal(app.writes,0);
- await app.signin(null);assert.equal(app.ctx.CalendarCloud.insights().events.length,1);assert.equal(app.writes,0);
+ await app.signin(null);assert.equal(app.ctx.CalendarCloud.insights().events.length,1);assert.equal(Object.keys(app.ctx.CalendarCloud.insights().entries).length,0);assert.equal(app.writes,0);
 });
 
 test('recurring capsules preserve original collections and merge concurrent rounds without reopening them',async()=>{

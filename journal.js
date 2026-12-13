@@ -6,7 +6,7 @@
   const entries = () => window.CalendarCloud?.entries() || {};
   const combine = (values, until) => Object.keys(values).filter(date => /^\d{4}-\d{2}-\d{2}$/.test(date) && date < until && typeof values[date] === 'string' && values[date].trim()).sort()
     .map(date => `${date}\n${values[date]}`).join('\n\n');
-  const canEdit = () => window.CalendarCloud?.signedIn === true && window.CalendarCloud?.loaded === true;
+  const canEdit = () => window.CalendarCloud?.diaryReady === true;
   function stamps() {
     if (selected) {
       window.CalendarHistory?.renderDayStamps(selected, $('journal-stamps'));
@@ -16,7 +16,7 @@
   function combined() {
     if (!selected) return;
     const sunday = new Date(selected + 'T12:00:00').getDay() === 0;
-    $('journal-combined').hidden = !sunday;
+    $('journal-combined').hidden = !sunday || !window.CalendarCloud?.signedIn;
     $('journal-compilation').value = sunday ? combine(entries(), selected) : '';
     $('journal-download').disabled = !$('journal-compilation').value;
   }
@@ -25,7 +25,7 @@
     $('journal-save').hidden = !canEdit();
     $('journal-save').disabled = saving || conflict || input.value === baseline;
     $('journal-save').textContent = saving ? 'Saving…' : 'Save entry';
-    if (!canEdit()) status.textContent = window.CalendarCloud?.signedIn ? 'Reconnecting. Your draft is still here.' : 'Read only. Sign in as Max to add or edit an entry.';
+    if (!canEdit()) status.textContent = window.CalendarCloud?.signedIn ? 'Reconnecting. Your draft is still here.' : '';
   }
   async function save() {
     if (!selected || saving || conflict || !canEdit() || input.value === baseline) return;
@@ -50,6 +50,8 @@
   }
   function open(date) {
     selected = date; baseline = entries()[date] || ''; conflict = false;
+    $('journal-text').hidden = !window.CalendarCloud?.signedIn;
+    document.querySelector?.('label[for="journal-text"]')?.toggleAttribute('hidden', !window.CalendarCloud?.signedIn);
     window.CalendarInsights?.selectDate(date);
     input.value = baseline;
     $('journal-title').textContent = new Date(date + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
@@ -83,6 +85,7 @@
     if (!selected) return;
     if (!canEdit()) {
       if (window.CalendarCloud?.signedIn) { permission(); return; }
+      if (input.hidden) { stamps(); return; }
       dialog.close(); selected = undefined; input.value = ''; $('journal-compilation').value = ''; return;
     }
     if (!saving && input.value === baseline) input.value = baseline = entries()[selected] || '';
@@ -94,7 +97,7 @@
     decorate(cell, date, sunday) {
       const button = document.createElement('button'); button.type = 'button'; button.className = 'journal-day';
       const hasEntry = Boolean(entries()[date]?.trim());
-      button.setAttribute('aria-label', `Open stamps and ${sunday ? 'combined entries' : 'daily entry'} for ${date}`);
+      button.setAttribute('aria-label', window.CalendarCloud?.signedIn ? `Open stamps and ${sunday ? 'combined entries' : 'daily entry'} for ${date}` : `Open stamps for ${date}`);
       button.addEventListener('click', () => open(date));
       cell.appendChild(button);
       if (hasEntry) {
