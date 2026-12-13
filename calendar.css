@@ -59,6 +59,7 @@ body { margin: 0; } .app-shell { padding: 24px 0; } .checkin-buttons { display:f
 #journal-dialog #journal-save:focus-visible { outline:3px solid var(--teal-dark); outline-offset:3px; }
 #journal-dialog textarea { display:block; box-sizing:border-box; width:100%; min-height:220px; margin:10px 0; padding:14px; border:1px solid var(--line); border-radius:8px; font:inherit; line-height:1.6; color:var(--ink); background:white; resize:vertical; }
 #journal-dialog label { display:block; font-weight:700; }
+#journal-dialog textarea[hidden], #journal-dialog label[hidden] { display:none; }
 #journal-combined { margin-bottom:24px; }
 #journal-combined p, #journal-status { font-size:14px; color:var(--muted); }
 #journal-compilation { min-height:320px !important; }

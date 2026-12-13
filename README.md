@@ -22,7 +22,11 @@ match /calendar/calendar {
   allow read: if request.auth != null
     && request.auth.token.email_verified == true
     && request.auth.token.email == 'maxbye@gmail.com';
-  allow write: if request.auth != null
+  allow create, update: if request.auth != null
+    && request.auth.token.email_verified == true
+    && request.auth.token.email == 'maxbye@gmail.com'
+    && !request.resource.data.keys().hasAny(['journalEntries']);
+  allow delete: if request.auth != null
     && request.auth.token.email_verified == true
     && request.auth.token.email == 'maxbye@gmail.com';
 }
