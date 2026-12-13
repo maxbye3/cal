@@ -42,6 +42,8 @@ test('past-day controls save all six stamps to that date, preserve today, and re
  for(const button of reload.nodes['journal-checkins'].children)assert.equal(button.disabled,true);
  app.history.renderDayCheckins('2026-12-04',container,status);assert.equal(container.hidden,true);
  assert.equal(container.children.length,0);assert.equal(app.completions().aiInvestment.has('2026-12-04'),false);
+ app.clock.now=new Date(2026,11,4,1).getTime();app.history.renderDayCheckins('2026-12-04',container,status);
+ assert.equal(container.hidden,false);assert.equal(container.children.length,6);assert.equal(container.children[0].disabled,false);
 });
 
 test('backdated Firebase saves wait for confirmation, reject duplicate clicks, and recover from failures',async()=>{

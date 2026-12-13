@@ -83,7 +83,7 @@ const elements = Object.fromEntries(['monthLabel','calendarGrid','previousMonth'
       status.textContent = '';
       return;
     }
-    if (container.dataset.date !== date) {
+    if (container.dataset.date !== date || container.children.length !== CHECKINS.length) {
       container.dataset.date = date;
       container.replaceChildren();
       status.textContent = '';
