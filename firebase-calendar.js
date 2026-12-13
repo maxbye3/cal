@@ -1,5 +1,5 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js';
-import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
+import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
 import { getFirestore, doc, runTransaction, serverTimestamp, getDocFromServer, onSnapshot } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
 
 const app = initializeApp({apiKey:'AIzaSyAYu4teVOnU2Hzg_ImPRGxMIiCu7gMOwQg',authDomain:'maxbye-b0852.firebaseapp.com',projectId:'maxbye-b0852',storageBucket:'maxbye-b0852.firebasestorage.app',messagingSenderId:'57012876259',appId:'1:57012876259:web:c028eede6f0ddaa015a6d6'});
@@ -12,18 +12,24 @@ let data = {}, ready = false, busy = 0, generation = 0, unsubscribe;
 const owner = user => user?.email?.toLowerCase() === 'maxbye@gmail.com' && user.emailVerified;
 const emit = () => window.dispatchEvent(new Event('calendar:cloud'));
 const message = text => { status.textContent = text; };
+function renderAccount() {
+  link.textContent = owner(auth.currentUser) ? 'sign out' : 'I am max';
+  link.href = owner(auth.currentUser) ? '#sign-out' : '#sign-in';
+}
 function renderStatus() {
-  document.body?.classList?.toggle('firebase-loading', !owner(auth.currentUser) || !ready);
-  message(!owner(auth.currentUser) ? 'Sign in to load your calendar.' : !navigator.onLine ? 'Offline — showing the last confirmed calendar.' : !ready ? 'Loading your calendar…' : busy ? 'Saving…' : 'Saved to Firebase.');
+  renderAccount();
+  document.body?.classList?.toggle('firebase-loading', !ready);
+  message('');
 }
 function showError(error) {
-  document.body?.classList?.toggle('firebase-loading', !owner(auth.currentUser) || !ready);
-  message(error.code === 'permission-denied' ? 'Firebase access denied. Check the calendar permissions for maxbye@gmail.com.' : 'Could not connect to Firebase. Your last confirmed calendar is unchanged. Click “I am max” to retry.');
+  renderAccount();
+  document.body?.classList?.toggle('firebase-loading', !ready);
+  message(error.code === 'permission-denied' ? 'Firebase access denied.' : 'Could not connect to Firebase.');
 }
 function apply(value) { data = value || {}; ready = true; renderStatus(); emit(); }
 window.CalendarCloud = {
   get signedIn() { return owner(auth.currentUser); },
-  get loaded() { return owner(auth.currentUser) && ready; },
+  get loaded() { return ready; },
   get writable() { return owner(auth.currentUser) && ready && navigator.onLine && !busy; },
   read() {
     const dailyCounts = {...data.dailyCounts};
@@ -32,7 +38,7 @@ window.CalendarCloud = {
   },
   entries() { return data.journalEntries || {}; },
   insights() {
-    if (!owner(auth.currentUser) || !ready) return null;
+    if (!ready) return null;
     const events = [...todoEvents];
     for (const session of Object.values(data.pomodoroSessions || {})) {
       if (!Number.isFinite(session?.completedAt) || session.completedAt <= 0 || session.workMinutes !== 45) continue;
@@ -107,10 +113,6 @@ async function write(patch) {
 async function connect(user) {
   const token = ++generation;
   unsubscribe?.(); unsubscribe = undefined; unsubscribeTodos?.(); unsubscribeTodos = undefined; todoCounts = {}; todoEvents = []; todosLoaded = false; ready = false; data = {}; emit(); renderStatus();
-  if (!owner(user)) {
-    if (user) message('Sign in with your verified maxbye@gmail.com account.');
-    return;
-  }
   try {
     let snapshot = await getDocFromServer(target);
     if (token !== generation) return;
@@ -146,7 +148,11 @@ async function connect(user) {
 link.addEventListener('click', async event => {
   event.preventDefault();
   try {
-    if (owner(auth.currentUser)) { await connect(auth.currentUser); return; }
+    if (owner(auth.currentUser)) {
+      while (operations.size) await Promise.all([...operations]);
+      await signOut(auth);
+      return;
+    }
     const provider = new GoogleAuthProvider();
     provider.setCustomParameters({ prompt: 'select_account', login_hint: 'maxbye@gmail.com' });
     await signInWithPopup(auth, provider);

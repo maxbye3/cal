@@ -168,7 +168,7 @@
     const ready = Boolean(reward);
     const detail = ready ? 'Ready to collect' : remaining(id, days) + (remaining(id, days) === 1 ? ' day to unlock' : ' days to unlock');
     const button = document.querySelector('#' + id + '-capsule');
-    button.disabled = !ready;
+    button.disabled = !ready || Boolean(window.CALENDAR_FIREBASE_ONLY && !window.CalendarCloud?.writable);
     button.classList.toggle('is-ready', ready);
     button.classList.remove('is-opened');
     button.setAttribute('aria-label', ready ? 'Open your ' + name.toLowerCase() + ' capsule: ' + milestone : name + ' capsule: ' + detail);
@@ -257,7 +257,7 @@
         changed = true;
       });
     });
-    if (changed && !await save()) { render(currentStreak); return; }
+    if (changed && (!window.CALENDAR_FIREBASE_ONLY || window.CalendarCloud?.writable) && !await save()) { render(currentStreak); return; }
     const current = previous !== null && previous >= today - 1 ? run : 0;
     lastCompletionDay = previous;
     render(current);
@@ -271,6 +271,7 @@
   }
 
   elements.sushi.addEventListener('click', async () => {
+    if (window.CALENDAR_FIREBASE_ONLY && !window.CalendarCloud?.writable) return;
     state = load();
     const reward = state.sushiWeeks.find((entry) => entry.unlockedOn === shownSushiDate);
     if (!reward || reward.openedOn) return;
@@ -282,6 +283,7 @@
   });
   REWARDS.forEach(({ id, name }) => {
     document.querySelector('#' + id + '-capsule').addEventListener('click', async () => {
+      if (window.CALENDAR_FIREBASE_ONLY && !window.CalendarCloud?.writable) return;
       state = load();
       const reward = pendingReward(id);
       if (!reward || reward.openedOn) return;

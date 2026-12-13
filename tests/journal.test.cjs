@@ -51,3 +51,9 @@ test('reconnecting retains the draft without saving; signing out clears private 
  app.click('journal-save');await settle();assert.equal(app.writes.length,1);
  app.cloud.signedIn=false;app.cloud.loaded=false;app.events['calendar:cloud']();assert.equal(app.node('journal-dialog').open,false);assert.equal(app.node('journal-text').value,'');
 });
+
+ test('loaded visitors can view journal entries without editing or saving',async()=>{
+ const app=setup();app.cloud.signedIn=false;app.cloud.writable=false;app.entries['2026-12-10']='Saved';app.open();
+ assert.equal(app.node('journal-text').value,'Saved');assert.equal(app.node('journal-text').readOnly,true);assert.equal(app.node('journal-save').hidden,true);
+ app.click('journal-save');await settle();assert.equal(app.writes.length,0);
+ });

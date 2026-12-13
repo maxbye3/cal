@@ -6,7 +6,7 @@
   const entries = () => window.CalendarCloud?.entries() || {};
   const combine = (values, until) => Object.keys(values).filter(date => /^\d{4}-\d{2}-\d{2}$/.test(date) && date < until && typeof values[date] === 'string' && values[date].trim()).sort()
     .map(date => `${date}\n${values[date]}`).join('\n\n');
-  const canEdit = () => window.CalendarCloud?.loaded === true;
+  const canEdit = () => window.CalendarCloud?.signedIn === true && window.CalendarCloud?.loaded === true;
   function stamps() {
     if (selected) {
       window.CalendarHistory?.renderDayStamps(selected, $('journal-stamps'));

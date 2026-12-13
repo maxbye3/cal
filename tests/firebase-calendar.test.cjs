@@ -10,7 +10,7 @@ function setup(initial={}){
  const ctx={console,Date,JSON,Set,Object,Promise,Error,Event:class{constructor(type){this.type=type;}},navigator:{onLine:true},
  document:{querySelector:s=>s==='.go-learn'?null:s==='#owner-login'?link:status},localStorage:{getItem:()=>'{"doNotImport":true}',setItem(){throw Error('Must not write local history');}},
  initializeApp:()=>({}),getAuth:()=>auth,getFirestore:()=>({}),doc:(_,...parts)=>{assert.ok(JSON.stringify(parts)==='["calendar","calendar"]'||JSON.stringify(parts)==='["sharedTodos","tasks"]');return parts;},
- GoogleAuthProvider:class{setCustomParameters(){}},signInWithPopup:async()=>{},onAuthStateChanged:(_,fn)=>authCallback=fn,
+ GoogleAuthProvider:class{setCustomParameters(){}},signInWithPopup:async()=>{},signOut:async()=>{auth.currentUser=null;await authCallback(null);},onAuthStateChanged:(_,fn)=>authCallback=fn,
  serverTimestamp:()=> 'now',getDocFromServer:async()=>{if(deny)throw {code:'permission-denied'};return snapshot();},
  onSnapshot:(ref,opts,fn)=>{if(ref[0]==='sharedTodos'){todoCallback=fn;return ()=>todoCallback=null;}snapshotCallback=fn;return ()=>snapshotCallback=null;},
  runTransaction:async(_,fn)=>{if(deny)throw {code:'permission-denied'};await fn({get:async()=>snapshot(),set:(_,patch)=>{merge(data,patch);writes++;}});},
@@ -19,11 +19,12 @@ function setup(initial={}){
  ctx.window=ctx;vm.createContext(ctx);vm.runInContext(fs.readFileSync(path.join(root,'calendar-backup.js'),'utf8'),ctx);vm.runInContext(fs.readFileSync(path.join(root,'firebase-calendar.js'),'utf8').replace(/^import .*;\n/gm,''),ctx);
  return {ctx,link,status,get data(){return data;},get writes(){return writes;},async signin(user=owner){auth.currentUser=user;await authCallback(user);await settle();},deny(value){deny=value;},publish(value,metadata={fromCache:false,hasPendingWrites:false}){data=value;snapshotCallback?.({...snapshot(),metadata});},async click(){await link.click({preventDefault(){}});},events,publishTasks(items,metadata={fromCache:false,hasPendingWrites:false}){todoCallback?.({data:()=>({items}),metadata});}};
 }
-test('signed out is empty, owner loads Firebase exactly, stale local history is never imported',async()=>{
+test('signed-out calendar loads read only, owner can write, sign-out preserves server history',async()=>{
  const app=setup({stamps:{katakana:{'2026-12-03':true}},dailyCounts:{'2026-12-03':{katakana:10}}});
  assert.equal(app.ctx.CalendarCloud.read().katakana.size,0);assert.equal(app.ctx.CalendarCloud.writable,false);
- await app.signin();assert.ok(app.ctx.CalendarCloud.read().katakana.has('2026-12-03'));assert.equal(app.writes,0);
- await app.signin(null);assert.equal(app.ctx.CalendarCloud.read().katakana.size,0);assert.equal(app.ctx.CalendarCloud.writable,false);
+ await app.signin(null);assert.ok(app.ctx.CalendarCloud.read().katakana.has('2026-12-03'));assert.equal(app.ctx.CalendarCloud.loaded,true);assert.equal(await app.ctx.CalendarCloud.checkin('exercised','2026-12-03'),false);assert.equal(await app.ctx.CalendarCloud.saveCapsules({}),false);
+ await app.signin();assert.ok(app.ctx.CalendarCloud.read().katakana.has('2026-12-03'));assert.equal(app.writes,0);assert.equal(app.link.textContent,'sign out');assert.equal(app.status.textContent,'');
+ await app.click();assert.equal(app.ctx.CalendarCloud.read().katakana.size,1);assert.equal(app.ctx.CalendarCloud.writable,false);assert.equal(app.link.textContent,'I am max');assert.equal(app.status.textContent,'');
 });
 test('check-ins save automatically and preserve other Firebase dates and fields',async()=>{
  const app=setup({keep:'yes',stamps:{exercised:{'2026-12-02':true}},dailyCounts:{'2026-12-02':{katakana:7}}});await app.signin();
@@ -39,7 +40,7 @@ test('server updates replace display data; cached and pending writes do not over
  app.publish({stamps:{}},{fromCache:true,hasPendingWrites:false});assert.equal(app.ctx.CalendarCloud.read().katakana.size,1);
  app.publish({stamps:{}});assert.equal(app.ctx.CalendarCloud.read().katakana.size,0);
 });
-test('other accounts cannot read or save owner data; capsules preserve opened rewards',async()=>{
+test('other accounts can read but cannot save calendar data; capsules preserve opened rewards',async()=>{
  const app=setup({capsules:{rewards:{ramen:{unlockedOn:'2026-12-01',openedOn:'2026-12-02'}},bestStreak:14,sushiWeeks:{}}});
  await app.signin({uid:'other',email:'other@example.com',emailVerified:true});assert.equal(app.ctx.CalendarCloud.writable,false);assert.equal(await app.ctx.CalendarCloud.checkin('exercised','2026-12-05'),false);
  await app.signin();assert.equal(await app.ctx.CalendarCloud.saveCapsules({bestStreak:7,rewards:{ramen:{unlockedOn:'2026-12-01',openedOn:null}},sushiWeeks:[]}),true);assert.equal(app.data.capsules.rewards.ramen.openedOn,'2026-12-02');assert.equal(app.data.capsules.bestStreak,14);
@@ -137,7 +138,7 @@ test('insights expose only confirmed task and focus times, clear on sign-out, an
  app.publishTasks(tasks);value=app.ctx.CalendarCloud.insights();assert.equal(value.todosLoaded,true);assert.equal(value.events.length,2);assert.equal(value.events.find(e=>e.kind==='todo').label,'Task A');
  app.publishTasks([],{fromCache:false,hasPendingWrites:true});assert.equal(app.ctx.CalendarCloud.insights().events.length,2);
  app.publishTasks([]);assert.equal(app.ctx.CalendarCloud.insights().events.length,1);assert.equal(app.writes,0);
- await app.signin(null);assert.equal(app.ctx.CalendarCloud.insights(),null);assert.equal(app.writes,0);
+ await app.signin(null);assert.equal(app.ctx.CalendarCloud.insights().events.length,1);assert.equal(app.writes,0);
 });
 
 test('recurring capsules preserve original collections and merge concurrent rounds without reopening them',async()=>{

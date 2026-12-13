@@ -2,11 +2,11 @@
 
 Production: https://maxbye.co/cal/. Publish through `maxbye3/max-game`’s **Deploy game** workflow. The same origin hosts `/japanese/`, so Firebase Authentication uses the same signed-in session across the apps.
 
-**Go Learn** opens https://maxbye.co/japanese/. The **I am max** hyperlink at the bottom signs in with Google. There is one owner, the verified `maxbye@gmail.com` account. A remembered owner session loads automatically; clicking the link again reconnects after an error.
+**Go Learn** opens https://maxbye.co/japanese/. The **I am max** hyperlink at the bottom signs in with Google. There is one owner, the verified `maxbye@gmail.com` account. A remembered owner session loads automatically; the link becomes **sign out** while signed in.
 
 ## Firebase is authoritative
 
-The calendar reads `calendar/calendar` in Firebase project `maxbye-b0852`. Confirmed server snapshots replace the displayed stamps, counts and capsules, including changes from another device. Signed-out pages show no private history. Check-ins and capsule collection save automatically with transactions and server confirmation. Offline pages can show the last confirmed data with an offline status, but cannot create device-only successes. Denied writes leave confirmed Firebase data unchanged.
+The calendar reads `calendar/calendar` in Firebase project `maxbye-b0852`. Confirmed server snapshots replace the displayed stamps, counts and capsules, including changes from another device. Signed-out pages load the calendar read only. Only the verified owner can write. Check-ins and capsule collection save automatically with transactions and server confirmation. Offline pages can show the last confirmed data with an offline status, but cannot create device-only successes. Denied writes leave confirmed Firebase data unchanged.
 
 There is no Upload calendar action. Old browser history remains untouched for recovery, but is never imported over an existing database calendar or treated as the current calendar. `calendar-backup.js` now normalizes and merges capsule rewards; it does not provide an upload UI.
 
@@ -18,7 +18,8 @@ Google sign-in must be enabled in Firebase Authentication, with `maxbye.co` list
 
 ```
 match /calendar/calendar {
-  allow read, write: if request.auth != null
+  allow read: if true;
+  allow write: if request.auth != null
     && request.auth.token.email_verified == true
     && request.auth.token.email == 'maxbye@gmail.com';
 }
@@ -43,13 +44,13 @@ Run `node --test tests/*.test.cjs`. Firebase contract tests cover signed-out and
 
 Click a day in either view to open its stamps and entry. Today and past dates include the six icon-only manual check-in controls, so missed stamps can be added directly to their original date. Already stamped controls are disabled; future dates have no add controls. Backdated check-ins use the same confirmed Firebase transaction as today's check-ins and preserve journal drafts, practice counts and other dates. Dates show a notebook stamp only when a nonempty entry has been saved to Firebase; blank dates have no journal label or stamp. The verified Max session can edit; the large **Save entry** button at the bottom saves only when clicked, using Firebase transactions with a comparison against the last loaded text to reject stale-device overwrites. Typing, pausing, leaving the text box and closing never trigger a save. Edits made during a save wait for another click. Entries live in `journalEntries` on the existing calendar document. Failed and offline saves retain the open draft, and unsaved drafts block accidental closing. No journal content is written to browser storage.
 
-Sunday also opens a cumulative combined entry containing every nonempty daily entry strictly before that Sunday, sorted by date with dated headings. It is generated from the originals each time, never includes another compilation, and can be downloaded as text. Sunday has its own daily entry too. Other users get read-only controls; existing Firebase rules still restrict reading actual journal content to Max. Public reading requires an explicit sharing decision and appropriate server rules.
+Sunday also opens a cumulative combined entry containing every nonempty daily entry strictly before that Sunday, sorted by date with dated headings. It is generated from the originals each time, never includes another compilation, and can be downloaded as text. Sunday has its own daily entry too. Other users get read-only controls; journal editing stays restricted to Max. Public calendar reading includes saved journal entries.
 
 The checklist stamp shows the number of completed tasks per local day from the to-do app’s confirmed `sharedTodos/tasks` records, including archived tasks with completion timestamps. It updates when tasks are completed or unchecked. Undated legacy tasks are excluded. Month shows a compact count; week and the day entry show the completed count beside the icon. This derived stamp is changed through the to-do app.
 
 ## Insights
 
-Insights sit between the calendar and Capsules, using confirmed Firebase snapshots and the existing completed-task subscription. Thirteen activity icons label the spider spokes; Gettysburg is excluded from Insights while its saved history is preserved. Select an icon to view its counts. The comparison selector uses complete 7- or 28-day windows ending on the selected date; recent and previous counts measure days logged, with no required daily targets. Activities without recorded history remain unavailable. No private insights render until the owner calendar has loaded, and sign-out clears their rendered content.
+Insights sit between the calendar and Capsules, using confirmed Firebase snapshots and the existing completed-task subscription. Thirteen activity icons label the spider spokes; Gettysburg is excluded from Insights while its saved history is preserved. Select an icon to view its counts. The comparison selector uses complete 7- or 28-day windows ending on the selected date; recent and previous counts measure days logged, with no required daily targets. Activities without recorded history remain unavailable. Insights render after the confirmed calendar has loaded, including in read-only mode.
 
 Weekday counts, completion-time heatmaps, daily timelines, eight complete weekly totals, same-day overlap, changes and an activity table share the same records. Task and focus timestamps are displayed in the browser timezone. Date-only stamps stay undated within the day; historic focus stamps without saved minutes do not become zero-hour totals. Journal text is never displayed in Insights. Viewing and filtering do not write or create subscriptions. Task totals follow currently completed tasks, so unchecking a task changes its historical totals.
 

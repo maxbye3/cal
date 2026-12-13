@@ -8,7 +8,7 @@ function launch(initial = {}, cloudMode = false) {
     append(...items) { this.children.push(...items); }, appendChild(item) { this.children.push(item); }, replaceChildren() { this.children = []; }, focus() {} });
   const document = { querySelector(selector) { return nodes[selector] ||= node(); }, createElement: node, addEventListener() {} };
   class Clock extends Date { constructor(...args) { super(...(args.length ? args : [clock.date + 'T12:00:00'])); } }
-  const window = { CALENDAR_FIREBASE_ONLY: cloudMode, CalendarCloud: { loaded: true, capsules: () => structuredClone(saved), async saveCapsules(value) { if (fail) return false; saved = structuredClone(value); return true; } },
+  const window = { CALENDAR_FIREBASE_ONLY: cloudMode, CalendarCloud: { loaded: true, writable: true, capsules: () => structuredClone(saved), async saveCapsules(value) { if (fail) return false; saved = structuredClone(value); return true; } },
     SushiRolls: { get: index => ({ name: 'Roll ' + index, src: 'roll.svg' }) }, addEventListener() {}, setTimeout() {}, clearTimeout() {} };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../gacha.js'), 'utf8'), { window, document, Date: Clock,
     localStorage: { getItem: () => JSON.stringify(saved), setItem: (_, value) => { saved = JSON.parse(value); } } });
@@ -48,4 +48,11 @@ test('legacy collected rewards reset without losing sushi, rejected saves retain
   app.deny(); await app.collect('sushi'); assert.equal(app.nodes['#sushi-capsule'].disabled,false); assert.equal(app.saved.sushiWeeks[0].openedOn,null);
   app.window.CalendarCloud.loaded=false; app.window.CalendarCloud.capsules=()=>({}); await app.update([]);
   assert.equal(app.nodes['#sushi-capsule'].disabled,true); assert.equal(app.detail('ramen'),'14 days to unlock');
+});
+
+test('visitors see saved capsules but cannot collect or persist unlocks',async()=>{
+ const app=launch({version:2,sushiWeeks:[{unlockedOn:'2026-12-07',openedOn:null,rollIndex:0}]},true);
+ app.window.CalendarCloud.writable=false;const before=JSON.stringify(app.saved);
+ await app.update(dates('2026-12-01',11));assert.equal(app.nodes['#sushi-capsule'].disabled,true);
+ await app.collect('sushi');assert.equal(JSON.stringify(app.saved),before);
 });
