@@ -15,7 +15,7 @@
   let data = null, selected = 'quietMoment', heatCell = null;
   const yesterday = () => model.shift(model.dateKey(new Date()), -1);
   $('through').value = yesterday(); $('through').max = yesterday();
-  $('day-date').value = yesterday();
+  $('day-date').value = model.dateKey(new Date());
   for (const select of root.querySelectorAll('.insights-activities')) {
     for (const a of model.activities) { const option = document.createElement('option'); option.value = a.key; option.textContent = a.label; select.appendChild(option); }
   }
