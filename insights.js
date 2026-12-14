@@ -4,7 +4,6 @@
   if (!root || !model) return;
   const $ = id => document.getElementById('insights-' + id);
   const names = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-  const label = key => model.activities.find(a => a.key === key)?.label || key;
   const pretty = key => new Date(key + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
   const fullDate = key => new Date(key + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
   const number = n => new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(n);
@@ -22,7 +21,7 @@
   $('time-kind').value = 'todo';
   $('trend-kind').value = 'todo';
   $('weekday-activity').value = 'todo';
-  $('weekday-activity').querySelector('option[value="todo"]').textContent = 'Todos'; $('pair-a').value = 'quietMoment'; $('pair-b').value = 'exercised';
+  $('weekday-activity').querySelector('option[value="todo"]').textContent = 'Todos';
   function element(tag, text, className) {
     const node = document.createElement(tag);
     if (text !== undefined) node.textContent = text;
@@ -205,30 +204,30 @@
       return `${pretty(w.start)}: ${value}`;
     }).join('; ')}`);
   }
-  function renderOverlap() {
-    const a = $('pair-a').value, b = $('pair-b').value, result = model.overlap(data, a, b, through(), period()), target = $('overlap'); target.replaceChildren();
-    if (!result) { target.appendChild(element('p', a === b ? 'Same activity' : 'No comparable history', 'insights-empty')); return; }
-    const group = element('div', undefined, 'insights-pair-result');
-    for (const [key, title] of [['with', 'With '], ['without', 'Without ']]) {
-      const stat = result[key], card = element('div');
-      card.append(element('span', title + label(a)), element('strong', stat.total ? Math.round(stat.logged / stat.total * 100) + '%' : '—'), element('span', `${stat.logged}/${stat.total} days · ${label(b)}`)); group.appendChild(card);
-    }
-    target.appendChild(group);
-  }
-  function renderChanges() {
-    const values = model.compare(data, through(), period()).filter(a => a.change !== null && a.change !== 0), up = [...values].filter(a => a.change > 0).sort((a, b) => b.change - a.change).slice(0, 2), down = [...values].filter(a => a.change < 0).sort((a, b) => a.change - b.change).slice(0, 2), target = $('changes'); target.replaceChildren();
-    for (const a of [...up, ...down]) {
-      const row = element('div', undefined, 'insights-change'), text = element('div'); text.append(element('strong', a.label), element('small', `${a.old}/${period()} → ${a.now}/${period()} days logged`)); row.append(text, element('span', delta(a.change), 'insights-delta' + (a.change < 0 ? ' negative' : ''))); target.appendChild(row);
-    }
-    if (!values.length) target.appendChild(element('p', 'No recorded changes', 'insights-empty'));
-  }
-  function renderDetails() {
-    const values = model.compare(data, through(), period()), sort = $('sort').value, target = $('details'); target.replaceChildren();
-    if (sort === 'logged') values.sort((a, b) => (b.now ?? -Infinity) - (a.now ?? -Infinity));
-    if (sort === 'change') values.sort((a, b) => (b.change ?? -Infinity) - (a.change ?? -Infinity));
-    for (const a of values) {
-      const row = element('tr');
-      row.append(element('td', a.label), element('td', countText(a.now)), element('td', countText(a.old)), element('td', a.change === null ? '—' : delta(a.change), a.change === null ? '' : 'insights-delta' + (a.change < 0 ? ' negative' : '')), element('td', a.run === null ? '—' : `${a.run}d`)); target.appendChild(row);
+  function renderStreaks(end, length) {
+    const { longest, shortest } = model.streakLeaderboard(data, end, length);
+    $('streaks-date').textContent = 'Through ' + fullDate(end);
+    const groups = [
+      ['longest', longest, 'No active streaks'],
+      ['shortest', shortest, 'No more activities to rank'],
+    ];
+    for (const [name, activities, empty] of groups) {
+      const target = $('streaks-' + name);
+      target.replaceChildren();
+      if (!activities.length) {
+        target.appendChild(element('p', empty, 'insights-empty'));
+        continue;
+      }
+      const list = element('ol', undefined, 'insights-streak-list');
+      for (const activity of activities) {
+        const item = element('li');
+        const row = element('div', undefined, 'insights-streak-row');
+        const days = activity.run + (activity.run === 1 ? ' day' : ' days');
+        row.append(element('span', activity.label), element('strong', days));
+        item.appendChild(row);
+        list.appendChild(item);
+      }
+      target.appendChild(list);
     }
   }
   function render() {
@@ -236,9 +235,9 @@
     const end = through(), length = period();
     if (!model.validDate(end) || end > yesterday()) return;
     $('range').textContent = `${fullDate(model.shift(end, 1 - length))}–${fullDate(end)} · Previous ${length} days`;
-    renderSpider(); renderWeekdays(); heatCell = null; renderTimes(); renderTimeline(); renderTrend(); renderOverlap(); renderChanges(); renderDetails();
+    renderSpider(); renderWeekdays(); heatCell = null; renderTimes(); renderTimeline(); renderTrend(); renderStreaks(end, length);
   }
-  const privateNodes = ['range', 'spider', 'spider-detail', 'weekdays', 'times', 'time-detail', 'timezone', 'timeline', 'trend', 'trend-detail', 'overlap', 'changes', 'details'];
+  const privateNodes = ['range', 'spider', 'spider-detail', 'weekdays', 'times', 'time-detail', 'timezone', 'timeline', 'trend', 'trend-detail', 'streaks-date', 'streaks-longest', 'streaks-shortest'];
   function sync() {
     const snapshot = window.CalendarCloud?.insights?.();
     if (!window.CalendarCloud?.loaded || !snapshot) {
@@ -254,8 +253,6 @@
   $('time-kind').addEventListener('change', () => { heatCell = null; if (data) renderTimes(); });
   $('day-date').addEventListener('change', () => data && renderTimeline());
   $('trend-kind').addEventListener('change', () => data && renderTrend());
-  for (const id of ['pair-a', 'pair-b']) $(id).addEventListener('change', () => data && renderOverlap());
-  $('sort').addEventListener('change', () => data && renderDetails());
   window.addEventListener('calendar:cloud', sync);
   window.addEventListener('focus', sync);
   let resize;

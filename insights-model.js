@@ -80,6 +80,19 @@
       return { ...a, index, now: known ? now : null, old: known ? old : null, change: known ? (now - old) / length * 100 : null, run: known ? run : null };
     });
   }
+  function streakLeaderboard(data, end, length) {
+    const logged = new Set();
+    for (const [date, row] of data.rows) {
+      if (date <= end) for (const key of row.active) logged.add(key);
+    }
+    const ranked = compare(data, end, length)
+      .filter(activity => activity.run !== null && logged.has(activity.key))
+      .sort((a, b) => b.run - a.run || b.now - a.now || a.index - b.index);
+    const longest = ranked.filter(activity => activity.run > 0)
+      .slice(0, Math.min(5, Math.ceil(ranked.length / 2)));
+    const shortest = ranked.slice(longest.length).reverse().slice(0, 5);
+    return { longest, shortest };
+  }
   function weekdays(data, key, end, length) {
     const result = Array.from({ length: 7 }, () => ({ logged: 0, total: 0 }));
     for (const row of days(data, end, length)) { const cell = result[weekday(row.date)]; cell.total++; if (row.active.has(key)) cell.logged++; }
@@ -108,11 +121,6 @@
     for (const event of data.events) if (event.date >= start && event.date <= end && (kind === 'all' || kind === event.kind)) cells[weekday(event.date)][Math.floor(event.hour / 6)]++;
     return cells;
   }
-  function overlap(data, a, b, end, length) {
-    if (a === b || !available(data, a) || !available(data, b)) return null;
-    const recent = days(data, end, length), yes = recent.filter(r => r.active.has(a)), no = recent.filter(r => !r.active.has(a));
-    return { with: { logged: yes.filter(r => r.active.has(b)).length, total: yes.length }, without: { logged: no.filter(r => r.active.has(b)).length, total: no.length } };
-  }
   function weeks(data, kind, end) {
     const sunday = shift(end, -(weekday(end) + 1) % 7);
     const first = [...data.rows.keys(), ...(kind === 'todo' ? data.taskCreations : [])].sort()[0];
@@ -129,5 +137,5 @@
       return { start, end: until, value, created };
     });
   }
-  return { activities, dateKey, validDate, shift, weekday, build, available, days, compare, weekdays, todoWeekdays, todoTimes, times, overlap, weeks };
+  return { activities, dateKey, validDate, shift, weekday, build, available, days, compare, streakLeaderboard, weekdays, todoWeekdays, todoTimes, times, weeks };
 });

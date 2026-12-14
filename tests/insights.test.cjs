@@ -27,7 +27,7 @@ test('unavailable task data never becomes zero task activity; journal and input 
   const data=model.build(input);
   assert.equal(model.compare(data,'2026-12-10',7).find(a=>a.key==='todo').now,null);
   assert.equal(data.events.length,0);assert.equal(input.entries['2026-12-10'],'Keep private');
-  assert.equal(input.completions.todo.size,1);assert.equal(model.overlap(data,'todo','journal','2026-12-10',7),null);
+  assert.equal(input.completions.todo.size,1);
   assert.equal(model.compare(snapshot(),'2026-12-10',7).find(a=>a.key==='todo').now,0);
 });
 test('time bins reject invalid events, exclude dates outside the window and keep unknown times absent', () => {
@@ -51,12 +51,38 @@ test('weekly focus totals use recorded minutes, preserve missing historic counts
   assert.equal(weeks[6].value,null);assert.equal(weeks[0].value,null);
   assert.equal(model.weeks(data,'pomodoro','2026-12-06')[7].end,'2026-12-06');
 });
-test('weekday denominators and overlap handle small samples and empty cohorts', () => {
+test('weekday denominators include days with no recorded activity', () => {
   const data=snapshot({completions:{exercised:new Set(['2026-12-10']),quietMoment:new Set(['2026-12-10','2026-12-09'])}});
   const weekdays=model.weekdays(data,'exercised','2026-12-10',7);
   assert.equal(weekdays.every(w=>w.total===1),true);assert.equal(weekdays[3].logged,1);
-  assert.deepEqual(model.overlap(data,'exercised','quietMoment','2026-12-10',7),{with:{logged:1,total:1},without:{logged:1,total:6}});
-  assert.equal(model.overlap(data,'exercised','exercised','2026-12-10',7),null);
+});
+test('streak leaderboard ranks five per end by current run and breaks ties by days logged', () => {
+  const end = '2026-12-10';
+  const keys = model.activities.filter(activity => !['journal', 'todo', 'pomodoro'].includes(activity.key)).map(activity => activity.key);
+  const runs = [8, 4, 4, 3, 2, 1, 1, 0, 0, 0];
+  const completions = Object.fromEntries(keys.map((key, index) => [key, [
+    '2026-11-10',
+    ...Array.from({ length: runs[index] }, (_, offset) => model.shift(end, -offset)),
+  ]]));
+  completions[keys[2]].push('2026-12-04');
+  completions[keys[5]].push('2026-12-04');
+  completions[keys[8]].push('2026-12-04');
+  completions.pomodoro = ['2026-12-11'];
+  const { longest, shortest } = model.streakLeaderboard(snapshot({ completions }), end, 7);
+  assert.deepEqual(longest.map(({ key, run }) => [key, run]), [0, 2, 1, 3, 4].map(index => [keys[index], runs[index]]));
+  assert.deepEqual(shortest.map(({ key, run }) => [key, run]), [9, 7, 8, 6, 5].map(index => [keys[index], runs[index]]));
+});
+test('streak leaderboard keeps smaller rankings distinct and includes inactive logged activities', () => {
+  const data = snapshot({ completions: {
+    exercised: ['2026-12-10', '2026-12-09'],
+    quietMoment: ['2026-12-10'],
+    aiInvestment: ['2026-12-10'],
+    flossing: ['2026-12-01'],
+  } });
+  const { longest, shortest } = model.streakLeaderboard(data, '2026-12-10', 7);
+  assert.deepEqual(longest.map(({ key }) => key), ['exercised', 'aiInvestment']);
+  assert.deepEqual(shortest.map(({ key, run }) => [key, run]), [['flossing', 0], ['quietMoment', 1]]);
+  assert.deepEqual(model.streakLeaderboard(data, '2026-11-30', 7), { longest: [], shortest: [] });
 });
 test('civil date shifts cross DST and timestamps group in the browser timezone', () => {
   const modulePath=path.resolve(__dirname,'../insights-model.js');
