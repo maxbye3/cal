@@ -115,7 +115,7 @@
   }
   function weeks(data, kind, end) {
     const sunday = shift(end, -(weekday(end) + 1) % 7);
-    const first = [...data.rows.keys()].sort()[0];
+    const first = [...data.rows.keys(), ...(kind === 'todo' ? data.taskCreations : [])].sort()[0];
     return Array.from({ length: 8 }, (_, i) => {
       const until = shift(sunday, (i - 7) * 7), start = shift(until, -6), records = days(data, until, 7);
       let value = null;
@@ -124,7 +124,9 @@
         if (kind === 'pomodoro' && data.known.has('pomodoro')) value = records.some(r => r.active.has('pomodoro') && r.focusMinutes === null) ? null : records.reduce((sum, r) => sum + (r.focusMinutes || 0), 0) / 60;
         if (kind === 'japanese' && ['katakana', 'listening', 'kanji'].some(k => data.known.has(k))) value = records.filter(r => ['katakana', 'listening', 'kanji'].some(k => r.active.has(k))).length;
       }
-      return { start, end: until, value };
+      const created = kind === 'todo' && value !== null
+        ? data.taskCreations.filter(date => date >= start && date <= until).length : null;
+      return { start, end: until, value, created };
     });
   }
   return { activities, dateKey, validDate, shift, weekday, build, available, days, compare, weekdays, todoWeekdays, todoTimes, times, overlap, weeks };

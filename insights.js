@@ -20,6 +20,7 @@
     for (const a of model.activities) { const option = document.createElement('option'); option.value = a.key; option.textContent = a.label; select.appendChild(option); }
   }
   $('time-kind').value = 'todo';
+  $('trend-kind').value = 'todo';
   $('weekday-activity').value = 'todo';
   $('weekday-activity').querySelector('option[value="todo"]').textContent = 'Todos'; $('pair-a').value = 'quietMoment'; $('pair-b').value = 'exercised';
   function element(tag, text, className) {
@@ -163,23 +164,46 @@
   }
   function renderTrend() {
     const kind = $('trend-kind').value, weeks = model.weeks(data, kind, through()), svg = $('trend'); svg.replaceChildren();
-    const rawMax = Math.max(1, ...weeks.map(w => w.value || 0)), max = kind === 'pomodoro' ? rawMax : Math.ceil(rawMax / 3) * 3;
-    const x = i => 48 + i * 62, y = n => 207 - n / max * 150;
+    const isTodo = kind === 'todo';
+    $('trend-todo-legend').hidden = !isTodo;
+    const rawMax = Math.max(1, ...weeks.flatMap(w => [w.value || 0, w.created || 0]));
+    const max = kind === 'pomodoro' ? rawMax : Math.ceil(rawMax / 3) * 3;
+    const x = i => 48 + i * 62, y = n => 194 - n / max * 137;
     for (let i = 0; i <= 3; i++) {
       const value = max * i / 3;
       svgNode(svg, 'line', { x1: 42, y1: y(value), x2: 495, y2: y(value), stroke: '#e0e7eb' });
       svgNode(svg, 'text', { x: 34, y: y(value) + 4, 'text-anchor': 'end', 'font-size': 11, fill: '#667986' }, number(value));
     }
-    let path = '', connected = false;
-    weeks.forEach((w, i) => { if (w.value === null) { connected = false; return; } path += `${connected ? 'L' : 'M'}${x(i)},${y(w.value)}`; connected = true; });
-    svgNode(svg, 'path', { d: path, fill: 'none', stroke: '#117f6c', 'stroke-width': 3 });
-    weeks.forEach((w, i) => {
-      if (w.value !== null) { svgNode(svg, 'circle', { cx: x(i), cy: y(w.value), r: 4, fill: '#117f6c' }); svgNode(svg, 'text', { x: x(i), y: y(w.value) - 12, 'text-anchor': 'middle', 'font-size': 12, fill: '#0d6657' }, number(w.value)); }
-      svgNode(svg, 'text', { x: x(i), y: 233, 'text-anchor': 'middle', 'font-size': 10, fill: '#667986' }, pretty(w.start));
+    const series = [{ key: 'value', color: '#117f6c', textColor: '#0d6657', below: false }];
+    if (isTodo) series.push({ key: 'created', color: '#5877b8', textColor: '#45629e', below: true });
+    for (const { key, color, textColor, below } of series) {
+      let path = '', connected = false;
+      weeks.forEach((week, i) => {
+        if (week[key] === null) { connected = false; return; }
+        path += `${connected ? 'L' : 'M'}${x(i)},${y(week[key])}`;
+        connected = true;
+      });
+      svgNode(svg, 'path', { d: path, fill: 'none', stroke: color, 'stroke-width': 3 });
+      weeks.forEach((week, i) => {
+        const value = week[key];
+        if (value === null) return;
+        if (below && week.value === value) {
+          svgNode(svg, 'circle', { cx: x(i), cy: y(value), r: 6, fill: 'none', stroke: color, 'stroke-width': 2 });
+        } else {
+          svgNode(svg, 'circle', { cx: x(i), cy: y(value), r: 4, fill: color });
+        }
+        svgNode(svg, 'text', { x: x(i), y: y(value) + (below ? 17 : -12), 'text-anchor': 'middle', 'font-size': 12, fill: textColor }, number(value));
+      });
+    }
+    weeks.forEach((week, i) => {
+      svgNode(svg, 'text', { x: x(i), y: 233, 'text-anchor': 'middle', 'font-size': 10, fill: '#667986' }, pretty(week.start));
     });
     const unit = kind === 'pomodoro' ? 'Focus hours' : kind === 'todo' ? 'Tasks completed' : 'Japanese practice days';
     $('trend-detail').textContent = `${unit} · ${pretty(weeks[0].start)}–${fullDate(weeks[7].end)}${weeks.every(w => w.value === null) ? ' · No recorded totals' : ''}`;
-    svg.setAttribute('aria-label', unit + ': ' + weeks.map(w => pretty(w.start) + ': ' + (w.value === null ? 'not recorded' : number(w.value))).join('; '));
+    svg.setAttribute('aria-label', `${isTodo ? 'Tasks added and completed' : unit}: ${weeks.map(w => {
+      const value = w.value === null ? 'not recorded' : isTodo ? `${w.created} added, ${w.value} completed` : number(w.value);
+      return `${pretty(w.start)}: ${value}`;
+    }).join('; ')}`);
   }
   function renderOverlap() {
     const a = $('pair-a').value, b = $('pair-b').value, result = model.overlap(data, a, b, through(), period()), target = $('overlap'); target.replaceChildren();

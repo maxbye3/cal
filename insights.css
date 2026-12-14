@@ -24,3 +24,7 @@
 @media (max-width: 600px) {
   .insights-overview { grid-template-columns: minmax(0, 1fr); }
 }
+
+.insights-weekly-totals { grid-column: 1 / -1; }
+.insights-trend-legend { margin: 16px 0 0; }
+.insights-trend-legend[hidden] { display: none; }

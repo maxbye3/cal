@@ -80,3 +80,11 @@ test('task time bins distinguish added and completed events using local hours',(
  assert.equal(cells.flat().reduce((sum,c)=>sum+c.created+c.completed,0),4);
  assert.equal(model.todoTimes(model.build({todosLoaded:false}),'2026-12-13',7).flat().reduce((sum,c)=>sum+c.created+c.completed,0),0);
 });
+test('weekly task totals compare creations and completions in their own calendar weeks', () => {
+  const stamp = day => new Date(2026, 11, day, 12).getTime();
+  const data = model.build({ todosLoaded: true, todoCreatedAt: [stamp(3), stamp(3), stamp(7), stamp(14)],
+    completions: { dailyCounts: { '2026-12-08': { todo: 4 } } } });
+  const weeks = model.weeks(data, 'todo', '2026-12-13');
+  assert.deepEqual(weeks.slice(-2).map(({ created, value }) => [created, value]), [[2, 0], [1, 4]]);
+  assert.equal(model.weeks(model.build({ todosLoaded: false }), 'todo', '2026-12-13').at(-1).created, null);
+});
