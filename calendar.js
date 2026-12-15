@@ -21,6 +21,7 @@ const read = key => { try { return JSON.parse(localStorage.getItem(key) || '{}')
     { key: 'kanji', label: 'Everyday kanji', symbol: '漢' },
     { key: 'todo', label: 'Tasks completed', icon: 'assets/checklist.svg' },
     { key: 'pomodoro', label: 'Pomodoro focus', icon: 'assets/tomato.svg' },
+    { key: 'solar', label: 'Solar charging', icon: 'assets/solar.svg' },
   ];
 let calendarMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
 let calendarView = 'month';
@@ -194,6 +195,7 @@ const elements = Object.fromEntries(['monthLabel','calendarGrid','previousMonth'
       listening: new Set(state.listeningCompletedDays),
       kanji: new Set(kanjiDays.filter((date) => typeof date === 'string')),
       pomodoro: new Set(),
+      solar: new Set(),
       kanjiStats,
     };
   }
@@ -254,11 +256,18 @@ const elements = Object.fromEntries(['monthLabel','calendarGrid','previousMonth'
     if (weekly) {
       const detail = document.createElement('span');
       detail.className = 'stamp-detail' + (type.key === 'pomodoro' ? ' pomodoro-detail' : '');
-      detail.textContent = type.key === 'todo' ? counts.todo + (counts.todo === 1 ? ' task completed' : ' tasks completed') : type.key === 'pomodoro' ? focusLabel : type.key === 'katakana' ? accuracyText : type.key === 'burns' ? counts.burns + ' words'
+      detail.textContent = type.key === 'solar' ? solarLabel(counts) : type.key === 'todo' ? counts.todo + (counts.todo === 1 ? ' task completed' : ' tasks completed') : type.key === 'pomodoro' ? focusLabel : type.key === 'katakana' ? accuracyText : type.key === 'burns' ? counts.burns + ' words'
         : ['katakana', 'listening', 'kanji'].includes(type.key) ? counts[type.key] === null ? type.label + ' · count not saved' : counts[type.key] + ' correct' : type.label;
       row.appendChild(detail);
     }
     return row;
+  }
+
+  function solarLabel(counts) {
+    if (!Number.isSafeInteger(counts.solarPercent) || !Number.isSafeInteger(counts.solarMinutes)) return 'Solar charging · totals unavailable';
+    const hours = Math.floor(counts.solarMinutes / 60), minutes = counts.solarMinutes % 60;
+    const exposure = [hours ? hours + ' h' : '', minutes ? minutes + ' min' : ''].filter(Boolean).join(' ') || '0 min';
+    return counts.solarPercent + '% charge · ' + exposure;
   }
 
   function renderCalendar() {
@@ -317,6 +326,7 @@ const elements = Object.fromEntries(['monthLabel','calendarGrid','previousMonth'
         const label = dateLabel + (earned.length ? ', ' + earned.map(type => type.label).join(', ') : '')
           + (earned.some(type => type.key === 'todo') ? ', ' + counts.todo + (counts.todo === 1 ? ' task completed' : ' tasks completed') : '')
           + (earned.some(type => type.key === 'pomodoro') ? ', ' + focusLabel : '')
+          + (earned.some(type => type.key === 'solar') ? ', ' + solarLabel(counts) : '')
           + (weekly ? `, Burns: ${counts.burns} words, Katakana: ${accuracyText}, Japanese: ${japanese} successful exercises${missingCounts ? ", some historical counts were not saved" : ""}` : '');
         cell.setAttribute('aria-label', label);
         cell.setAttribute('title', label);

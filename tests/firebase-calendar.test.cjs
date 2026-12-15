@@ -54,6 +54,18 @@ test('Firebase Pomodoro stamps and counts load and survive unrelated check-ins',
  assert.ok(app.ctx.CalendarCloud.read().pomodoro.has('2026-12-08'));
 });
 
+test('Solar stamps and cumulative totals follow confirmed snapshots and survive check-ins',async()=>{
+ const app=setup({stamps:{solar:{'2026-12-15':true}},dailyCounts:{'2026-12-15':{solarPercent:35,solarMinutes:180,solarSessions:2}},solarSessions:{one:{percent:20},two:{percent:15}}});
+ await app.signin();
+ assert.ok(app.ctx.CalendarCloud.read().solar.has('2026-12-15'));
+ assert.equal(app.ctx.CalendarCloud.read().dailyCounts['2026-12-15'].solarPercent,35);
+ await app.ctx.CalendarCloud.checkin('exercised','2026-12-15');
+ assert.equal(app.data.solarSessions.one.percent,20);
+ assert.equal(app.ctx.CalendarCloud.read().dailyCounts['2026-12-15'].solarMinutes,180);
+ app.publish({stamps:{solar:{'2026-12-15':true}},dailyCounts:{'2026-12-15':{solarPercent:40,solarMinutes:210}}});
+ assert.equal(app.ctx.CalendarCloud.read().dailyCounts['2026-12-15'].solarPercent,40);
+});
+
 test('Countries saves once, reloads from Firebase, and preserves existing stamps and capsules',async()=>{
  const app=setup({stamps:{quietMoment:{'2026-12-08':true},exercised:{'2026-12-08':true}},capsules:{bestStreak:3}});
  assert.equal(await app.ctx.CalendarCloud.checkin('countries','2026-12-08'),false);

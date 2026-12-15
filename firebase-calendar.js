@@ -7,7 +7,7 @@ const auth = getAuth(app), db = getFirestore(app), target = doc(db, 'calendar', 
 const operations = new Set();
 const link = document.querySelector('#owner-login'), status = document.querySelector('#owner-status');
 const manualCheckins = ['aiInvestment','quietMoment','exercised','countries','flossing','creatine','ramen'];
-const categories = [...manualCheckins,'gettysburg','gettysburgComplete','burns','katakana','listening','kanji','pomodoro'];
+const categories = [...manualCheckins,'gettysburg','gettysburgComplete','burns','katakana','listening','kanji','pomodoro','solar'];
 let todoCounts = {}, todoEvents = [], todoCreatedAt = [], todosLoaded = false, unsubscribeTodos;
 let diaryEntries = {}, diaryReady = false, unsubscribeDiary;
 let data = {}, ready = false, busy = 0, generation = 0, unsubscribe;

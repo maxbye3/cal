@@ -95,6 +95,16 @@ test('a failed save does not award a stamp; another tab preserves other check-in
 });
 
 const text=node=>String(node.textContent||'')+(node.children||[]).map(text).join(' ');
+test('solar uses one daily icon and cumulative charge and exposure in week and day views',()=>{
+ const data=Object.fromEntries([...keys,'gettysburg','gettysburgComplete','burns','katakana','listening','kanji','pomodoro','solar'].map(key=>[key,new Set()]));
+ data.solar.add('2026-12-03');data.dailyCounts={'2026-12-03':{solarPercent:35,solarMinutes:150,solarSessions:2}};data.kanjiStats={};
+ const app=launch(new Map(),undefined,{read:()=>data,writable:false});
+ assert.match(app.cell('2026-12-03').attributes['aria-label'],/35% charge · 2 h 30 min/);
+ assert.doesNotMatch(text(app.cell('2026-12-03')),/35%/);
+ app.nodes['week-view'].click();assert.match(text(app.cell('2026-12-03')),/35% charge · 2 h 30 min/);
+ app.history.renderDayStamps('2026-12-03',app.nodes['journal-stamps']);
+ assert.match(text(app.nodes['journal-stamps']),/35% charge · 2 h 30 min/);
+});
 test('week shows per-category successes and Burns words, including partial practice; month shows only earned stamps',()=>{
  const saved=new Map([
  ['katakana-quest-progress-v1',JSON.stringify({days:{'2026-12-03':{correct:4}},listeningDailyStats:{'2026-12-03':{previous:7,correct:8}},listeningSession:{date:'2026-12-03',answers:[{gotIt:true},{gotIt:false}]}})],
