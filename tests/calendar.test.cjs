@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
 const root = path.resolve(__dirname, '..');
-const keys = ['aiInvestment', 'quietMoment', 'exercised', 'countries','flossing','creatine'];
+const keys = ['aiInvestment', 'quietMoment', 'exercised', 'countries','flossing','creatine','ramen'];
 function launch(saved = new Map(), clock = {now: new Date(2026, 11, 3, 12).getTime()}, cloud = null) {
   const nodes = {};
   const node = () => ({children:[], attributes:{}, dataset:{}, style:{}, classList:{add(){}}, addEventListener(type,fn){this[type]=fn;}, setAttribute(k,v){this.attributes[k]=v;}, appendChild(n){this.children.push(n);}, replaceChildren(){this.children=[];}});
@@ -24,11 +24,11 @@ test('icons stamp once, survive reload, and become available after midnight',()=
  assert.equal(app.nodes['calendar-grid'].children.length,42);
 });
 
-test('past-day controls save all six stamps to that date, preserve today, and reload without duplicates',async()=>{
+test('past-day controls save all seven stamps to that date, preserve today, and reload without duplicates',async()=>{
  const app=launch(),container=app.nodes['journal-checkins'],status=app.nodes['journal-checkin-status'];
  app.nodes['checkin-exercised'].click();
  app.history.renderDayCheckins('2026-11-30',container,status);
- assert.equal(container.hidden,false);assert.equal(container.children.length,6);
+ assert.equal(container.hidden,false);assert.equal(container.children.length,keys.length);
  for(let i=0;i<keys.length;i++){
   const button=container.children[i];assert.match(button.attributes['aria-label'],/30 November 2026/);
   await button.click();await button.click();
@@ -43,7 +43,7 @@ test('past-day controls save all six stamps to that date, preserve today, and re
  app.history.renderDayCheckins('2026-12-04',container,status);assert.equal(container.hidden,true);
  assert.equal(container.children.length,0);assert.equal(app.completions().aiInvestment.has('2026-12-04'),false);
  app.clock.now=new Date(2026,11,4,1).getTime();app.history.renderDayCheckins('2026-12-04',container,status);
- assert.equal(container.hidden,false);assert.equal(container.children.length,6);assert.equal(container.children[0].disabled,false);
+ assert.equal(container.hidden,false);assert.equal(container.children.length,keys.length);assert.equal(container.children[0].disabled,false);
 });
 
 test('backdated Firebase saves wait for confirmation, reject duplicate clicks, and recover from failures',async()=>{
@@ -91,7 +91,7 @@ test('existing stamps and scores appear without rewriting practice history',()=>
 });
 test('a failed save does not award a stamp; another tab preserves other check-ins',()=>{
  const app=launch();app.storage.setItem=()=>{throw Error('full');};app.nodes['checkin-exercised'].click();assert.equal(app.completions().exercised.size,0);assert.match(app.nodes['checkin-status'].textContent,/could not save/);
- const a=launch(),b=launch(a.saved);a.nodes['checkin-aiInvestment'].click();b.nodes['checkin-quietMoment'].click();a.nodes['checkin-exercised'].click();b.nodes['checkin-countries'].click();a.nodes['checkin-flossing'].click();b.nodes['checkin-creatine'].click();for(const key of keys)assert.equal(JSON.parse(a.saved.get('practice-checkins-v1'))[key].length,1);
+ const a=launch(),b=launch(a.saved);a.nodes['checkin-aiInvestment'].click();b.nodes['checkin-quietMoment'].click();a.nodes['checkin-exercised'].click();b.nodes['checkin-countries'].click();a.nodes['checkin-flossing'].click();b.nodes['checkin-creatine'].click();a.nodes['checkin-ramen'].click();for(const key of keys)assert.equal(JSON.parse(a.saved.get('practice-checkins-v1'))[key].length,1);
 });
 
 const text=node=>String(node.textContent||'')+(node.children||[]).map(text).join(' ');
@@ -127,7 +127,7 @@ test('katakana week stamp shows accuracy and denominator, including all-wrong da
 });
 
 test('month stamps stay icon-only while week and day retain focus and task counts',()=>{
- const data=Object.fromEntries(['aiInvestment','quietMoment','exercised','countries','flossing','creatine','gettysburg','gettysburgComplete','burns','katakana','listening','kanji','pomodoro','todo'].map(key=>[key,new Set()]));
+ const data=Object.fromEntries([...keys,'gettysburg','gettysburgComplete','burns','katakana','listening','kanji','pomodoro','todo'].map(key=>[key,new Set()]));
  data.todo.add('2026-12-03');data.pomodoro.add('2026-12-03');data.kanji.add('2026-12-03');
  data.dailyCounts={'2026-12-03':{pomodoroMinutes:135,pomodoroCycles:2,kanji:10,todo:7}};data.kanjiStats={};
  const app=launch(new Map(),undefined,{read:()=>data,writable:true});

@@ -9,6 +9,7 @@ const read = key => { try { return JSON.parse(localStorage.getItem(key) || '{}')
     { key: 'countries', label: 'Countries', icon: 'assets/globe.svg' },
     { key: 'flossing', label: 'Flossing', icon: 'assets/tooth.svg' },
     { key: 'creatine', label: 'Supplement', icon: 'assets/pill.svg' },
+    { key: 'ramen', label: 'Ramen video', icon: 'assets/ramen.svg' },
   ];
   const STAMP_TYPES = [
     ...CHECKINS,
@@ -68,8 +69,22 @@ const elements = Object.fromEntries(['monthLabel','calendarGrid','previousMonth'
     }
   }
 
+  const healthCheckins = document.querySelector('#health-checkins');
+  const healthToggle = document.querySelector('#health-checkins-toggle');
+  window.addEventListener('click', event => {
+    if (healthCheckins.open && !healthCheckins.contains(event.target)) healthCheckins.open = false;
+  });
+  healthCheckins.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || !healthCheckins.open) return;
+    event.preventDefault();
+    healthCheckins.open = false;
+    healthToggle.focus();
+  });
+
   CHECKINS.forEach(({key}) => {
-    document.querySelector('#checkin-' + key).addEventListener('click', () => {
+    const button = document.querySelector('#checkin-' + key);
+    button.addEventListener('click', () => {
+      if (healthCheckins.open && healthCheckins.contains(button)) healthToggle.focus();
       void saveCheckin(key, dateKey(new Date()));
     });
   });

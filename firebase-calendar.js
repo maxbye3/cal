@@ -6,7 +6,8 @@ const app = initializeApp({apiKey:'AIzaSyAYu4teVOnU2Hzg_ImPRGxMIiCu7gMOwQg',auth
 const auth = getAuth(app), db = getFirestore(app), target = doc(db, 'calendar', 'calendar'), diary = doc(db, 'calendar', 'diary');
 const operations = new Set();
 const link = document.querySelector('#owner-login'), status = document.querySelector('#owner-status');
-const categories = ['aiInvestment','quietMoment','exercised','countries','flossing','creatine','gettysburg','gettysburgComplete','burns','katakana','listening','kanji','pomodoro'];
+const manualCheckins = ['aiInvestment','quietMoment','exercised','countries','flossing','creatine','ramen'];
+const categories = [...manualCheckins,'gettysburg','gettysburgComplete','burns','katakana','listening','kanji','pomodoro'];
 let todoCounts = {}, todoEvents = [], todoCreatedAt = [], todosLoaded = false, unsubscribeTodos;
 let diaryEntries = {}, diaryReady = false, unsubscribeDiary;
 let data = {}, ready = false, busy = 0, generation = 0, unsubscribe;
@@ -62,11 +63,11 @@ window.CalendarCloud = {
     return { version: saved.version || 2, bestStreak: saved.bestStreak || 0, rewards: saved.rewards || {}, rewardCycles: saved.rewardCycles || {}, sushiWeeks: Array.isArray(saved.sushiWeeks) ? saved.sushiWeeks : Object.values(saved.sushiWeeks || {}) };
   },
   async checkin(category, date) {
-    if (!['aiInvestment','quietMoment','exercised','countries','flossing','creatine'].includes(category) || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+    if (!manualCheckins.includes(category) || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
     return trackedWrite(current => current.stamps?.[category]?.[date] === true ? null : { stamps: { [category]: { [date]: true } } });
   },
   async undoCheckin(category, date) {
-    if (!['aiInvestment','quietMoment','exercised','countries','flossing','creatine'].includes(category) || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+    if (!manualCheckins.includes(category) || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
     return trackedWrite(current => current.stamps?.[category]?.[date] === true
       ? { stamps: { [category]: { [date]: false } } } : null);
   },

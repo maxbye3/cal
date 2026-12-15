@@ -228,7 +228,7 @@
     const initialUpdate = !hasUpdated;
     state = load();
     const today = dayNumber(dateKey());
-    const dates = [...new Set([...completions.katakana, ...completions.listening, ...completions.kanji, ...(completions.gettysburg || []), ...(completions.burns || []), ...(completions.gettysburgComplete || []), ...(completions.aiInvestment || []), ...(completions.quietMoment || []), ...(completions.exercised || []), ...(completions.countries || []), ...(completions.flossing || []), ...(completions.creatine || [])])]
+    const dates = [...new Set([...completions.katakana, ...completions.listening, ...completions.kanji, ...(completions.gettysburg || []), ...(completions.burns || []), ...(completions.gettysburgComplete || []), ...(completions.aiInvestment || []), ...(completions.quietMoment || []), ...(completions.exercised || []), ...(completions.countries || []), ...(completions.flossing || []), ...(completions.creatine || []), ...(completions.ramen || [])])]
       .filter((key) => dayNumber(key) !== null && dayNumber(key) <= today).sort();
     let run = 0;
     let previous = null;

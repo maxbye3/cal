@@ -67,13 +67,31 @@ body { margin: 0; } .app-shell { padding: 24px 0; } .checkin-buttons { display:f
 /* Keep all daily controls and app shortcuts together, including on phones. */
 .calendar-tools { display:grid; grid-template-columns:repeat(6,minmax(0,64px)); justify-content:start; gap:clamp(6px,2vw,12px); }
 .calendar-tools .checkin-buttons, .calendar-tools .calendar-upload { display:contents; }
-.calendar-tools .checkin-buttons button, .calendar-tools .calendar-upload .go-learn { box-sizing:border-box; display:grid; place-items:center; width:100%; height:auto; min-width:0; min-height:44px; aspect-ratio:1; margin:0; padding:6px; border:1px solid var(--line); border-radius:12px; background:white; color:var(--teal-dark); font-size:28px; text-decoration:none; }
+.calendar-tools .checkin-buttons button, .checkin-dropdown summary, .calendar-tools .calendar-upload .go-learn { box-sizing:border-box; display:grid; place-items:center; width:100%; height:auto; min-width:0; min-height:44px; aspect-ratio:1; margin:0; padding:6px; border:1px solid var(--line); border-radius:12px; background:white; color:var(--teal-dark); font-size:28px; text-decoration:none; }
 .calendar-tools .checkin-buttons button:disabled { background:#d8eee7; border-color:var(--teal); }
 .calendar-tools img { display:block; width:28px; height:28px; }
-.calendar-tools a:focus-visible { outline:2px solid var(--teal); outline-offset:3px; }
+.calendar-tools :is(a, summary, button):focus-visible { outline:2px solid var(--teal); outline-offset:3px; }
+
+.checkin-dropdown { position:relative; min-width:0; }
+.checkin-dropdown summary { position:relative; list-style:none; cursor:pointer; }
+.checkin-dropdown summary::-webkit-details-marker { display:none; }
+.checkin-dropdown summary::after {
+  content:""; position:absolute; inset-inline-end:6px; inset-block-end:8px;
+  width:5px; height:5px; border:solid currentColor; border-width:0 2px 2px 0; transform:rotate(45deg);
+}
+.checkin-dropdown[open] summary::after { transform:rotate(225deg); }
+.checkin-dropdown-icons { position:relative; width:34px; height:30px; }
+.checkin-dropdown-icons img:first-child { position:absolute; inset:2px auto auto 0; width:26px; height:26px; }
+.checkin-dropdown-icons img:last-child { position:absolute; inset:0 0 auto auto; width:17px; height:17px; }
+.checkin-dropdown-options {
+  position:absolute; top:calc(100% + 6px); inset-inline:0; z-index:3;
+  display:grid; gap:4px; border-radius:12px; box-shadow:0 4px 12px rgb(0 0 0 / 16%);
+}
+.checkin-dropdown:not([open]) .checkin-dropdown-options { display:none; }
 
 .stamp-flossing { color:#3b788d; background:#e7f4f9; }
 .stamp-creatine { color:#9c5273; background:#faeaf2; }
+.stamp-ramen { color:#8f4f26; background:#fdf1de; }
 
 button.day-stamp { padding:0; font-family:inherit; cursor:pointer; }
 button.day-stamp:hover { outline:2px solid var(--teal); outline-offset:2px; }
