@@ -126,14 +126,18 @@ test('katakana week stamp shows accuracy and denominator, including all-wrong da
  app.nodes['month-view'].click();assert.doesNotMatch(text(app.cell('2026-12-03')),/%|10\/12/);
 });
 
-test('Firebase tomatoes show focus hours in month and full counts in week without disturbing practice stamps',()=>{
- const data=Object.fromEntries(['aiInvestment','quietMoment','exercised','countries','flossing','creatine','gettysburg','gettysburgComplete','burns','katakana','listening','kanji','pomodoro'].map(key=>[key,new Set()]));
- data.pomodoro.add('2026-12-03');data.kanji.add('2026-12-03');
- data.dailyCounts={'2026-12-03':{pomodoroMinutes:135,pomodoroCycles:2,kanji:10}};data.kanjiStats={};
+test('month stamps stay icon-only while week and day retain focus and task counts',()=>{
+ const data=Object.fromEntries(['aiInvestment','quietMoment','exercised','countries','flossing','creatine','gettysburg','gettysburgComplete','burns','katakana','listening','kanji','pomodoro','todo'].map(key=>[key,new Set()]));
+ data.todo.add('2026-12-03');data.pomodoro.add('2026-12-03');data.kanji.add('2026-12-03');
+ data.dailyCounts={'2026-12-03':{pomodoroMinutes:135,pomodoroCycles:2,kanji:10,todo:7}};data.kanjiStats={};
  const app=launch(new Map(),undefined,{read:()=>data,writable:true});
- assert.match(text(app.cell('2026-12-03')),/2.25 h/);
+ assert.match(text(app.cell('2026-12-03')), /^3\D*$/);
  assert.match(app.cell('2026-12-03').attributes['aria-label'],/3 tomatoes · 2.25 focus hours/);
  assert.match(app.cell('2026-12-03').attributes['aria-label'],/Everyday kanji/);
  app.nodes['week-view'].click();assert.match(text(app.cell('2026-12-03')),/3 tomatoes · 2.25 focus hours/);
  assert.match(text(app.cell('2026-12-03')),/10 correct/);assert.doesNotMatch(text(app.cell('2026-12-03')),/NaN/);
+ assert.match(text(app.cell('2026-12-03')),/7 tasks completed/);
+ const container=app.nodes['journal-stamps'];app.history.renderDayStamps('2026-12-03',container);
+ assert.match(text(container),/3 tomatoes · 2.25 focus hours/);assert.match(text(container),/7 tasks completed/);
+ app.nodes['month-view'].click();assert.match(text(app.cell('2026-12-03')), /^3\D*$/);
 });

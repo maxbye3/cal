@@ -236,10 +236,10 @@ const elements = Object.fromEntries(['monthLabel','calendarGrid','previousMonth'
       stamp.appendChild(icon);
     } else stamp.textContent = type.symbol;
     row.appendChild(stamp);
-    if (weekly || type.key === 'pomodoro' || type.key === 'todo') {
+    if (weekly) {
       const detail = document.createElement('span');
       detail.className = 'stamp-detail' + (type.key === 'pomodoro' ? ' pomodoro-detail' : '');
-      detail.textContent = type.key === 'todo' ? (weekly ? counts.todo + (counts.todo === 1 ? ' task completed' : ' tasks completed') : String(counts.todo)) : type.key === 'pomodoro' ? (weekly ? focusLabel : focusHours + ' h') : type.key === 'katakana' ? accuracyText : type.key === 'burns' ? counts.burns + ' words'
+      detail.textContent = type.key === 'todo' ? counts.todo + (counts.todo === 1 ? ' task completed' : ' tasks completed') : type.key === 'pomodoro' ? focusLabel : type.key === 'katakana' ? accuracyText : type.key === 'burns' ? counts.burns + ' words'
         : ['katakana', 'listening', 'kanji'].includes(type.key) ? counts[type.key] === null ? type.label + ' · count not saved' : counts[type.key] + ' correct' : type.label;
       row.appendChild(detail);
     }
