@@ -29,6 +29,14 @@ function showError(error) {
   message(error.code === 'permission-denied' ? 'Firebase access denied.' : 'Could not connect to Firebase.');
 }
 function apply(value) { data = value || {}; ready = true; renderStatus(); emit(); }
+function burnsCompletedDays() {
+  try {
+    const records = JSON.parse(data.practiceState?.['burns-practice-v1']?.value || '{}')?.completions;
+    return new Set(Array.isArray(records) ? records.map(record => record?.date) : []);
+  } catch {
+    return new Set();
+  }
+}
 window.CalendarCloud = {
   get signedIn() { return owner(auth.currentUser); },
   get loaded() { return ready; },
@@ -47,7 +55,7 @@ window.CalendarCloud = {
       if (!Number.isFinite(session?.completedAt) || session.completedAt <= 0 || session.workMinutes !== 45) continue;
       events.push({ kind: 'pomodoro', completedAt: session.completedAt, minutes: session.workMinutes });
     }
-    return { completions: this.read(), entries: this.entries(), events, todoCreatedAt: [...todoCreatedAt], todosLoaded };
+    return { completions: this.read(), burnsCompleted: burnsCompletedDays(), entries: this.entries(), events, todoCreatedAt: [...todoCreatedAt], todosLoaded };
   },
   async saveEntry(date, text, expected = '') {
     if (!this.diaryReady || !/^\d{4}-\d{2}-\d{2}$/.test(date) || typeof text !== 'string' || text.length > 50000) return false;

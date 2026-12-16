@@ -1,8 +1,9 @@
 (() => {
   'use strict';
   const root = document.getElementById('calendar-insights'), model = window.CalendarInsightsModel;
-  if (!root || !model) return;
   const $ = id => document.getElementById('insights-' + id);
+  const dayCard = $('day-card'), dayDate = $('day-date');
+  if (!root || !model || !dayCard || !dayDate) return;
   const names = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   const pretty = key => new Date(key + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
   const fullDate = key => new Date(key + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -12,9 +13,11 @@
   const period = () => Number($('period').value);
   const through = () => $('through').value;
   let data = null, selected = 'quietMoment', heatCell = null;
-  const yesterday = () => model.shift(model.dateKey(new Date()), -1);
+  const today = () => model.dateKey(new Date());
+  const yesterday = () => model.shift(today(), -1);
+  let followToday = true;
   $('through').value = yesterday(); $('through').max = yesterday();
-  $('day-date').value = model.dateKey(new Date());
+  dayDate.value = dayDate.max = today();
   for (const select of root.querySelectorAll('.insights-activities')) {
     for (const a of model.activities) { const option = document.createElement('option'); option.value = a.key; option.textContent = a.label; select.appendChild(option); }
   }
@@ -143,23 +146,32 @@
     $('timezone').textContent = Intl.DateTimeFormat().resolvedOptions().timeZone;
   }
   function renderTimeline() {
-    const date = $('day-date').value, target = $('timeline'); target.replaceChildren();
+    dayDate.max = today();
+    if (followToday) dayDate.value = dayDate.max;
+    const date = dayDate.value, target = $('timeline'); target.replaceChildren();
     if (!model.validDate(date)) return;
-    const row = data.rows.get(date);
-    if (!row || !row.active.size && !row.events.length) { target.appendChild(element('p', 'No recorded activity', 'insights-empty')); return; }
-    const list = element('ol', undefined, 'insights-timeline-list');
-    for (const event of row.events) {
-      const item = element('li'), time = element('time', `${String(event.hour).padStart(2, '0')}:${String(event.minute).padStart(2, '0')}`);
-      time.dateTime = new Date(event.completedAt).toISOString();
-      item.append(time, element('span', event.kind === 'todo' ? event.label || 'Task completed' : `Focus · ${number(event.minutes || 45)} min`)); list.appendChild(item);
+    const { events, completed, pending } = model.daySummary(data, date);
+    if (events.length) {
+      const list = element('ol', undefined, 'insights-timeline-list');
+      for (const event of events) {
+        const item = element('li'), time = element('time', `${String(event.hour).padStart(2, '0')}:${String(event.minute).padStart(2, '0')}`);
+        time.dateTime = new Date(event.completedAt).toISOString();
+        item.append(time, element('span', event.kind === 'todo' ? event.label || 'Task completed' : `Focus · ${number(event.minutes || 45)} min`));
+        list.appendChild(item);
+      }
+      target.appendChild(list);
     }
-    target.appendChild(list);
-    const unknown = model.activities.filter(a => row.active.has(a.key) && !row.events.some(e => e.kind === a.key));
-    if (unknown.length) {
+    function renderTags(title, labels) {
+      if (!labels.length) return;
       const section = element('div', undefined, 'insights-date-only'), tags = element('div', undefined, 'insights-tags');
-      section.appendChild(element('strong', 'Time not recorded'));
-      for (const a of unknown) tags.appendChild(element('span', a.label)); section.appendChild(tags); target.appendChild(section);
+      section.appendChild(element('strong', title));
+      for (const label of labels) tags.appendChild(element('span', label));
+      section.appendChild(tags);
+      target.appendChild(section);
     }
+    renderTags('Completed', completed);
+    if (date <= dayDate.max) renderTags('Still to do', pending);
+    if (!target.childElementCount) target.appendChild(element('p', 'No recorded activity', 'insights-empty'));
   }
   function renderTrend() {
     const kind = $('trend-kind').value, weeks = model.weeks(data, kind, through()), svg = $('trend'); svg.replaceChildren();
@@ -235,15 +247,15 @@
     const end = through(), length = period();
     if (!model.validDate(end) || end > yesterday()) return;
     $('range').textContent = `${fullDate(model.shift(end, 1 - length))}–${fullDate(end)} · Previous ${length} days`;
-    renderSpider(); renderWeekdays(); heatCell = null; renderTimes(); renderTimeline(); renderTrend(); renderStreaks(end, length);
+    renderSpider(); renderWeekdays(); heatCell = null; renderTimes(); renderTrend(); renderStreaks(end, length);
   }
   const privateNodes = ['range', 'spider', 'spider-detail', 'weekdays', 'times', 'time-detail', 'timezone', 'timeline', 'trend', 'trend-detail', 'streaks-date', 'streaks-longest', 'streaks-shortest'];
   function sync() {
     const snapshot = window.CalendarCloud?.insights?.();
     if (!window.CalendarCloud?.loaded || !snapshot) {
-      data = null; root.hidden = true; for (const id of privateNodes) $(id).replaceChildren(); return;
+      data = null; root.hidden = dayCard.hidden = true; for (const id of privateNodes) $(id).replaceChildren(); return;
     }
-    data = model.build(snapshot); root.hidden = false; $('through').max = yesterday(); render();
+    data = model.build(snapshot); root.hidden = dayCard.hidden = false; $('through').max = yesterday(); renderTimeline(); render();
   }
   $('period').addEventListener('change', render);
   $('through').addEventListener('change', () => {
@@ -251,12 +263,19 @@
   });
   $('weekday-activity').addEventListener('change', () => data && renderWeekdays());
   $('time-kind').addEventListener('change', () => { heatCell = null; if (data) renderTimes(); });
-  $('day-date').addEventListener('change', () => data && renderTimeline());
+  dayDate.addEventListener('change', () => { followToday = dayDate.value === today(); if (data) renderTimeline(); });
   $('trend-kind').addEventListener('change', () => data && renderTrend());
   window.addEventListener('calendar:cloud', sync);
   window.addEventListener('focus', sync);
   let resize;
   window.addEventListener('resize', () => { window.clearTimeout(resize); resize = window.setTimeout(() => { if (data) renderSpider(); }, 100); });
-  window.CalendarInsights = { selectDate(date) { if (!model.validDate(date)) return; $('day-date').value = date; if (data) renderTimeline(); } };
+  window.CalendarInsights = {
+    selectDate(date) {
+      if (!model.validDate(date) || date > today()) return;
+      dayDate.value = date;
+      followToday = date === today();
+      if (data) renderTimeline();
+    },
+  };
   sync();
 })();

@@ -58,6 +58,28 @@ test('weekday denominators include days with no recorded activity', () => {
   const weekdays=model.weekdays(data,'exercised','2026-12-10',7);
   assert.equal(weekdays.every(w=>w.total===1),true);assert.equal(weekdays[3].logged,1);
 });
+test('day summary separates stamped routines, completed recitations, and pending activities', () => {
+  const date = '2026-12-15';
+  const input = {
+    completions: {
+      quietMoment: new Set([date]), exercised: new Set([date]), flossing: new Set([date]),
+      countries: new Set(['2026-12-14']), burns: new Set([date]),
+      dailyCounts: { [date]: { burns: 4, katakana: 3 } },
+    },
+    burnsCompleted: new Set(['2026-12-14']),
+    events: [{ kind: 'todo', completedAt: new Date(2026, 11, 15, 12).getTime(), label: 'Send report' }],
+  };
+  const today = model.daySummary(snapshot(input), date);
+  assert.deepEqual(today.completed, ['Quiet moment', 'Exercise', 'Flossing']);
+  assert.ok(today.pending.includes('Geography quiz'));
+  assert.ok(today.pending.includes('Robert Burns poem'));
+  assert.ok(today.pending.includes('Katakana'));
+  assert.ok(!today.pending.includes('Ramen video'));
+  assert.equal(today.events[0].label, 'Send report');
+  const yesterday = model.daySummary(snapshot(input), '2026-12-14');
+  assert.deepEqual(yesterday.completed, ['Geography quiz', 'Robert Burns poem']);
+  assert.ok(yesterday.pending.includes('Flossing'));
+});
 test('streak leaderboard ranks five per end by current run and breaks ties by days logged', () => {
   const end = '2026-12-10';
   const keys = model.activities.filter(activity => !['journal', 'todo', 'pomodoro', 'ramen'].includes(activity.key)).map(activity => activity.key);

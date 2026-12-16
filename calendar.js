@@ -372,6 +372,7 @@ const elements = Object.fromEntries(['monthLabel','calendarGrid','previousMonth'
   });
   document.querySelector('#calendar-today').addEventListener('click', () => {
     weekDate = new Date(); calendarMonth = new Date(weekDate.getFullYear(), weekDate.getMonth(), 1); renderCalendar();
+    window.CalendarInsights?.selectDate(dateKey(weekDate));
   });
 window.addEventListener('storage', refreshCalendar);
 window.addEventListener('calendar:cloud', refreshCalendar);

@@ -153,6 +153,23 @@ test('insights expose only confirmed task and focus times, clear on sign-out, an
  await app.signin(null);assert.equal(app.ctx.CalendarCloud.insights().events.length,1);assert.equal(Object.keys(app.ctx.CalendarCloud.insights().entries).length,0);assert.equal(app.writes,0);
 });
 
+test('insights read completed Burns recitations separately from visit stamps', async () => {
+  const yesterday = '2026-12-14', today = '2026-12-15';
+  const app = setup({
+    stamps: { burns: { [yesterday]: true, [today]: true } },
+    practiceState: {
+      'burns-practice-v1': { value: JSON.stringify({ draft: { text: 'Current draft' }, completions: [{ id: 'attempt', date: yesterday }] }) },
+    },
+  });
+  await app.signin();
+  const { burnsCompleted, completions } = app.ctx.CalendarCloud.insights();
+  assert.deepEqual([...burnsCompleted], [yesterday]);
+  assert.equal(completions.burns.has(today), true);
+  const invalid = setup({ practiceState: { 'burns-practice-v1': { value: 'invalid JSON' } } });
+  await invalid.signin();
+  assert.equal(invalid.ctx.CalendarCloud.insights().burnsCompleted.size, 0);
+});
+
 test('recurring capsules preserve original collections and merge concurrent rounds without reopening them',async()=>{
  const first={unlockedOn:'2026-11-14',openedOn:'2026-11-15'};
  const app=setup({capsules:{rewards:{ramen:first},rewardCycles:{'ramen_2026-11-29':{unlockedOn:'2026-11-29',openedOn:'2026-11-30'}}}});await app.signin();

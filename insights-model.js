@@ -20,6 +20,18 @@
     { key: 'pomodoro', label: 'Pomodoro focus', icon: 'tomato' },
     { key: 'journal', label: 'Journal entry', icon: 'journal' },
   ];
+  const dailyLabels = {
+    aiInvestment: 'AI investment',
+    quietMoment: 'Quiet moment',
+    exercised: 'Exercise',
+    countries: 'Geography quiz',
+    flossing: 'Flossing',
+    creatine: 'Supplement',
+    burns: 'Robert Burns poem',
+    katakana: 'Katakana',
+    listening: 'N5 listening',
+    kanji: 'Kanji',
+  };
   const dateKey = value => {
     const d = value instanceof Date ? value : new Date(value);
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -63,7 +75,23 @@
     for (const value of rows.values()) value.events.sort((a, b) => a.completedAt - b.completedAt);
     const taskCreationTimes = input.todosLoaded && Array.isArray(input.todoCreatedAt) ? input.todoCreatedAt.filter(value => positive(value) && validDate(dateKey(new Date(value)))) : [];
     const taskCreations = taskCreationTimes.map(value => dateKey(new Date(value)));
-    return { rows, events, known, taskCreations, taskCreationTimes, todosLoaded: input.todosLoaded === true };
+    const dailyCompleted = Object.fromEntries(Object.keys(dailyLabels).map(key => [
+      key, new Set((key === 'burns' ? input.burnsCompleted : completions[key]) || []),
+    ]));
+    return { rows, events, known, taskCreations, taskCreationTimes, todosLoaded: input.todosLoaded === true, dailyCompleted };
+  }
+  function daySummary(data, date) {
+    const row = data.rows.get(date), events = row?.events || [];
+    const completed = [], pending = [];
+    for (const { key, label } of activities) {
+      const dailyLabel = dailyLabels[key];
+      if (dailyLabel) {
+        (data.dailyCompleted[key].has(date) ? completed : pending).push(dailyLabel);
+      } else if (row?.active.has(key) && !events.some(event => event.kind === key)) {
+        completed.push(label);
+      }
+    }
+    return { events, completed, pending };
   }
   const available = (data, key) => key === 'todo' ? data.todosLoaded : data.known.has(key);
   function days(data, end, length) {
@@ -138,5 +166,5 @@
       return { start, end: until, value, created };
     });
   }
-  return { activities, dateKey, validDate, shift, weekday, build, available, days, compare, streakLeaderboard, weekdays, todoWeekdays, todoTimes, times, weeks };
+  return { activities, dateKey, validDate, shift, weekday, build, daySummary, available, days, compare, streakLeaderboard, weekdays, todoWeekdays, todoTimes, times, weeks };
 });
