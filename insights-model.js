@@ -32,6 +32,31 @@
     listening: 'N5 listening',
     kanji: 'Kanji',
   };
+  const habitCategories = [
+    { key: 'physical', label: 'Physical', icon: 'dumbbell', habits: [
+      { key: 'exercise', label: 'Exercise', sources: ['exercised'], goal: 3, pace: 'exercise' },
+      { key: 'nutrition', label: 'Nutrition', sources: ['creatine'], goal: 7 },
+      { key: 'dental', label: 'Dental care', sources: ['flossing'], goal: 7 },
+    ] },
+    { key: 'mental', label: 'Mental', icon: 'meditating-buddha', habits: [
+      { key: 'meditation', label: 'Meditation', sources: ['quietMoment'], goal: 7 },
+      { key: 'journal', label: 'Journalling', sources: ['journal'], goal: 7, readiness: 'diaryReady' },
+    ] },
+    { key: 'learning', label: 'Learning', icon: 'brain', habits: [
+      { key: 'japanese', label: 'Japanese', sources: ['katakana', 'listening', 'kanji'], goal: 7 },
+      { key: 'ai', label: 'AI', sources: ['aiInvestment'], goal: 7 },
+      { key: 'geography', label: 'Geography', sources: ['countries'], goal: 7 },
+    ] },
+    { key: 'productivity', label: 'Productivity', icon: 'checklist', habits: [
+      { key: 'todo', label: 'Tasks', sources: ['todo'], goal: 7, readiness: 'todosLoaded' },
+      { key: 'pomodoro', label: 'Pomodoro', sources: ['pomodoro'], goal: 5, pace: 'pomodoro' },
+    ] },
+  ];
+  const paceSchedules = {
+    daily: [1, 2, 3, 4, 5, 6, 7],
+    exercise: [0, 0, 1, 1, 2, 2, 3],
+    pomodoro: [1, 2, 3, 4, 5, 5, 5],
+  };
   const dateKey = value => {
     const d = value instanceof Date ? value : new Date(value);
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -78,7 +103,7 @@
     const dailyCompleted = Object.fromEntries(Object.keys(dailyLabels).map(key => [
       key, new Set((key === 'burns' ? input.burnsCompleted : completions[key]) || []),
     ]));
-    return { rows, events, known, taskCreations, taskCreationTimes, todosLoaded: input.todosLoaded === true, dailyCompleted };
+    return { rows, events, known, taskCreations, taskCreationTimes, todosLoaded: input.todosLoaded === true, diaryReady: input.diaryReady === true, dailyCompleted };
   }
   function daySummary(data, date) {
     const row = data.rows.get(date), events = row?.events || [];
@@ -99,6 +124,67 @@
       const date = shift(end, i - length + 1);
       return data.rows.get(date) || { date, active: new Set(), tasks: null, focusMinutes: null, events: [] };
     });
+  }
+  const mean = values => values.reduce((sum, value) => sum + value, 0) / values.length;
+  function weeklyHabitBalance(data, end, mode = 'pace', schedules = paceSchedules) {
+    const day = weekday(end), start = shift(end, -day);
+    const completed = (row, habit) => habit.sources.some(key => row.active.has(key)
+      || row.events.some(event => event.kind === key));
+    const periods = Array.from({ length: 13 }, (_, week) => ({
+      start: shift(start, -7 * week),
+      rows: days(data, shift(end, -7 * week), day + 1),
+    }));
+    const categories = habitCategories.map(category => {
+      const habits = category.habits.map(habit => {
+        const due = schedules[habit.pace || 'daily'][day];
+        const denominator = mode === 'pace' ? due : habit.goal;
+        const ready = !habit.readiness || data[habit.readiness];
+        // A dated record establishes coverage. Blank dates after that count as missed days.
+        let first = null;
+        const starts = habit.key === 'todo' ? data.taskCreations : [];
+        for (const date of starts) if (!first || date < first) first = date;
+        for (const row of data.rows.values()) {
+          if ((!first || row.date < first) && completed(row, habit)) first = row.date;
+        }
+        const scores = periods.map((period, week) => {
+          if (!ready || (week > 0 && (!first || first > period.start))) return null;
+          const logged = period.rows.filter(row => completed(row, habit)).length;
+          return {
+            logged,
+            score: denominator ? 100 * Math.min(logged / denominator, 1) : null,
+            bonus: Math.max(0, logged - habit.goal),
+          };
+        });
+        return { ...habit, due, denominator, scores };
+      });
+      const eligible = habits.filter(habit => habit.denominator > 0);
+      const scores = periods.map((_, week) => {
+        if (!eligible.length || eligible.some(habit => habit.scores[week] === null)) return null;
+        return mean(eligible.map(habit => habit.scores[week].score));
+      });
+      const comparable = scores.slice(1).flatMap((score, index) => score === null ? [] : [index + 1]);
+      return {
+        ...category,
+        current: scores[0],
+        previous: scores[1],
+        average: comparable.length ? mean(comparable.map(week => scores[week])) : null,
+        sampleSize: comparable.length,
+        habits: habits.map(({ scores: records, ...habit }) => {
+          const history = comparable.map(week => records[week]).filter(Boolean);
+          return {
+            ...habit,
+            current: records[0],
+            previous: scores[1] === null ? null : records[1],
+            average: history.length === comparable.length && history.length ? {
+              logged: mean(history.map(record => record.logged)),
+              score: habit.denominator ? mean(history.map(record => record.score)) : null,
+              bonus: mean(history.map(record => record.bonus)),
+            } : null,
+          };
+        }),
+      };
+    });
+    return { start, end: shift(start, 6), day, categories };
   }
   function compare(data, end, length) {
     const recent = days(data, end, length), previous = days(data, shift(end, -length), length);
@@ -166,5 +252,5 @@
       return { start, end: until, value, created };
     });
   }
-  return { activities, dateKey, validDate, shift, weekday, build, daySummary, available, days, compare, streakLeaderboard, weekdays, todoWeekdays, todoTimes, times, weeks };
+  return { activities, habitCategories, dateKey, validDate, shift, weekday, build, daySummary, available, days, weeklyHabitBalance, compare, streakLeaderboard, weekdays, todoWeekdays, todoTimes, times, weeks };
 });

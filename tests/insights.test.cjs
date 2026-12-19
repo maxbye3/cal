@@ -138,3 +138,84 @@ test('weekly task totals compare creations and completions in their own calendar
   assert.deepEqual(weeks.slice(-2).map(({ created, value }) => [created, value]), [[2, 0], [1, 4]]);
   assert.equal(model.weeks(model.build({ todosLoaded: false }), 'todo', '2026-12-13').at(-1).created, null);
 });
+
+const balance = (data, date, mode) => model.weeklyHabitBalance(data, date, mode);
+const categoryAt = (data, date, key, mode) => balance(data, date, mode).categories.find(category => category.key === key);
+const habitAt = (data, date, key, mode) => balance(data, date, mode).categories.flatMap(category => category.habits).find(habit => habit.key === key);
+const weekDates = ['2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18', '2026-12-19', '2026-12-20'];
+
+test('exercise milestones count early workouts and exclude exercise from pace until it is due', () => {
+  const data = snapshot({ completions: { exercised: [weekDates[0]], creatine: weekDates } });
+  const tuesday = habitAt(data, weekDates[1], 'exercise');
+  assert.equal(tuesday.due, 0);
+  assert.deepEqual(tuesday.current, { score: null, logged: 1, bonus: 0 });
+  assert.equal(categoryAt(data, weekDates[1], 'physical').current, 50);
+  assert.equal(habitAt(data, weekDates[2], 'exercise').current.score, 100);
+  assert.equal(Math.round(habitAt(data, weekDates[2], 'exercise', 'weekly').current.score), 33);
+  const custom = model.weeklyHabitBalance(data, weekDates[1], 'pace', {
+    daily: [1, 2, 3, 4, 5, 6, 7], exercise: [0, 1, 1, 1, 2, 2, 3], pomodoro: [1, 2, 3, 4, 5, 5, 5],
+  });
+  assert.equal(custom.categories[0].habits[0].current.score, 100);
+});
+
+test('one Pomodoro day counts once and weekends fill weekday gaps before earning bonus days', () => {
+  const events = [9, 12, 15].map(hour => ({ kind: 'pomodoro', completedAt: new Date(2026, 11, 14, hour).getTime() }));
+  const pomodoro = weekDates.slice(1, 4).concat(weekDates[5]);
+  const data = snapshot({ completions: { pomodoro }, events });
+  assert.equal(habitAt(data, weekDates[0], 'pomodoro').current.logged, 1);
+  assert.deepEqual(habitAt(data, weekDates[5], 'pomodoro').current, { score: 100, logged: 5, bonus: 0 });
+  const allWeekdays = snapshot({ completions: { pomodoro: [...pomodoro, weekDates[4]] }, events });
+  assert.deepEqual(habitAt(allWeekdays, weekDates[5], 'pomodoro').current, { score: 100, logged: 6, bonus: 1 });
+});
+
+test('habit balance caps bonuses and weights habit scores equally', () => {
+  const completions = { exercised: weekDates.slice(0, 3), creatine: weekDates.slice(0, 5), flossing: weekDates };
+  const sunday = weekDates[6];
+  for (const mode of ['pace', 'weekly']) {
+    assert.equal(Math.round(categoryAt(snapshot({ completions }), sunday, 'physical', mode).current), 90);
+  }
+  completions.exercised = weekDates.slice(0, 5);
+  assert.deepEqual(habitAt(snapshot({ completions }), sunday, 'exercise', 'weekly').current, { score: 100, logged: 5, bonus: 2 });
+  assert.equal(Math.round(categoryAt(snapshot({ completions }), sunday, 'physical', 'weekly').current), 90);
+});
+
+test('weekly comparisons align cutoffs and share comparable weeks with the habit breakdown', () => {
+  const wednesday = weekDates[2];
+  const shifts = weeks => weekDates.map(date => model.shift(date, -7 * weeks));
+  const [last, second, third, fourth] = [1, 2, 3, 4].map(shifts);
+  const data = snapshot({ completions: {
+    katakana: [fourth[0], last[0], wednesday], listening: [last[0], last[4], wednesday],
+    kanji: [wednesday, weekDates[5]], aiInvestment: [third[0], last[0], last[4], weekDates[0]],
+    countries: [third[0], second[1], last[0], last[4], weekDates[0]],
+  } });
+  for (const mode of ['pace', 'weekly']) {
+    const learning = categoryAt(data, wednesday, 'learning', mode);
+    assert.equal(learning.sampleSize, 3);
+    assert.equal(learning.habits[0].current.logged, 1);
+    assert.equal(learning.habits[0].previous.logged, 1);
+    assert.equal(learning.habits[0].average.logged, 1 / 3);
+    assert.equal(learning.habits[0].previous.score, 100 * (1 / (mode === 'pace' ? 3 : 7)));
+    assert.equal(learning.current, learning.previous);
+    assert.ok(learning.average < learning.previous);
+  }
+});
+
+test('a Pomodoro decline of 40 percentage points drops Productivity by 20 against its usual Thursday', () => {
+  const end = weekDates[3], previousDates = Array.from({ length: 12 }, (_, i) => weekDates.map(date => model.shift(date, -7 * (i + 1))));
+  const todo = [...weekDates, ...previousDates.flat()];
+  const pomodoro = [...weekDates.slice(0, 2), ...previousDates.slice(0, 10).flatMap((dates, i) => dates.slice(0, i < 6 ? 4 : 3))];
+  const result = categoryAt(snapshot({ completions: { todo, pomodoro } }), end, 'productivity');
+  assert.equal(result.sampleSize, 10);
+  assert.equal(result.habits[1].average.logged, 3.6);
+  assert.equal(result.current - result.average, -20);
+});
+
+test('unavailable task and diary records do not count as missed days', () => {
+  const unavailable = snapshot({ todosLoaded: false, diaryReady: false, completions: { quietMoment: weekDates } });
+  assert.equal(categoryAt(unavailable, weekDates[2], 'mental').current, null);
+  assert.equal(categoryAt(unavailable, weekDates[2], 'productivity').previous, null);
+  assert.equal(habitAt(unavailable, weekDates[2], 'journal').current, null);
+  const ready = snapshot({ diaryReady: true, entries: { [weekDates[0]]: 'Entry' } });
+  assert.equal(habitAt(ready, weekDates[2], 'journal').current.logged, 1);
+  assert.equal(categoryAt(ready, weekDates[2], 'mental').previous, null);
+});

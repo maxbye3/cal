@@ -70,7 +70,7 @@ window.CalendarCloud = {
       if (!Number.isFinite(session?.completedAt) || session.completedAt <= 0 || session.workMinutes !== 45) continue;
       events.push({ kind: 'pomodoro', completedAt: session.completedAt, minutes: session.workMinutes });
     }
-    return { completions: this.read(), burnsCompleted: burnsCompletedDays(), entries: this.entries(), events, todoCreatedAt: [...todoCreatedAt], todosLoaded };
+    return { completions: this.read(), burnsCompleted: burnsCompletedDays(), entries: this.entries(), events, todoCreatedAt: [...todoCreatedAt], todosLoaded, diaryReady: this.diaryReady };
   },
   async saveEntry(date, text, expected = '') {
     if (!this.diaryReady || !/^\d{4}-\d{2}-\d{2}$/.test(date) || typeof text !== 'string' || text.length > 50000) return false;

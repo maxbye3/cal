@@ -1,10 +1,10 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Calendar</title>
 <link rel="preconnect" href="https://firestore.googleapis.com">
-<link rel="modulepreload" href="firebase-calendar.js?v=stamps-2">
+<link rel="modulepreload" href="firebase-calendar.js?v=weekly-balance-1">
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js">
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js">
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js">
-<link rel="icon" href="assets/dumbbell.svg"><link rel="stylesheet" href="katakana.css"><link rel="stylesheet" href="app-ui.css"><link rel="stylesheet" href="calendar.css?v=stamps-2"><link rel="stylesheet" href="insights.css?v=day-summary-1"></head><body class="firebase-loading"><main class="app-shell"><div class="calendar-tools"><div class="checkin-buttons" aria-label="Daily check-ins">
+<link rel="icon" href="assets/dumbbell.svg"><link rel="stylesheet" href="katakana.css"><link rel="stylesheet" href="app-ui.css"><link rel="stylesheet" href="calendar.css?v=stamps-2"><link rel="stylesheet" href="insights.css?v=weekly-balance-1"></head><body class="firebase-loading"><main class="app-shell"><div class="calendar-tools"><div class="checkin-buttons" aria-label="Daily check-ins">
 <button disabled id="checkin-aiInvestment" type="button" aria-label="AI investment" title="AI investment" aria-pressed="false"><span aria-hidden="true">🤖</span></button>
 <button disabled id="checkin-quietMoment" type="button" aria-label="Quiet moment" title="Quiet moment" aria-pressed="false"><img src="assets/meditating-buddha.svg" alt="" width="32" height="32"></button>
 <button disabled id="checkin-exercised" type="button" aria-label="Exercised" title="Exercised" aria-pressed="false"><img src="assets/dumbbell.svg" alt="" width="32" height="32"></button>
@@ -61,7 +61,30 @@
 <section id="calendar-insights" aria-labelledby="insights-title" hidden>
   <div class="insights-heading"><h2 id="insights-title">Insights</h2><div class="insights-filters"><label for="insights-period">Period</label><select id="insights-period"><option value="7">7 days</option><option value="28" selected>28 days</option></select><label for="insights-through">Through</label><input type="date" id="insights-through"></div></div>
   <p id="insights-range" class="insights-meta"></p>
-  <section class="insights-card" aria-labelledby="insights-spider-title"><h3 id="insights-spider-title">Consistency</h3><div class="insights-legend"><span><i></i>Recent</span><span><i class="previous"></i>Previous</span><span>Days logged</span></div><div class="insights-spider-layout"><svg id="insights-spider" role="group" aria-label="Activity consistency"></svg><div><p id="insights-spider-detail" class="insights-result" aria-live="polite"></p></div></div></section>
+  <section class="insights-card insights-balance" aria-labelledby="insights-spider-title">
+    <header class="insights-balance-heading">
+      <div>
+        <h3 id="insights-spider-title">Weekly habit balance</h3>
+        <p id="insights-balance-range" class="insights-meta"></p>
+      </div>
+      <fieldset class="insights-balance-mode" aria-label="Scoring mode">
+        <label><input type="radio" name="insights-balance-mode" value="pace" checked><span>On pace</span></label>
+        <label><input type="radio" name="insights-balance-mode" value="weekly"><span>Weekly completion</span></label>
+      </fieldset>
+    </header>
+    <div class="insights-legend insights-balance-legend">
+      <span><i class="current" aria-hidden="true"></i>This week</span>
+      <label><input id="insights-balance-previous" type="checkbox"><i class="previous" aria-hidden="true"></i>Previous week</label>
+      <label><input id="insights-balance-average" type="checkbox" checked><i class="average" aria-hidden="true"></i><span id="insights-balance-average-label">12-week average</span></label>
+    </div>
+    <div class="insights-spider-layout" id="insights-balance-chart">
+      <svg id="insights-spider" viewBox="0 0 256 256" aria-hidden="true"></svg>
+    </div>
+    <div id="insights-balance-table"></div>
+    <p id="insights-balance-coverage" class="insights-meta" role="status"></p>
+    <section id="insights-spider-detail" aria-labelledby="insights-balance-detail-title" hidden></section>
+    <p id="insights-balance-summary" class="insights-result" role="status"></p>
+  </section>
   <div class="insights-grid">
     <div class="insights-overview">
       <section class="insights-card" aria-labelledby="insights-weekday-title"><h3 id="insights-weekday-title">Weekdays</h3><label for="insights-weekday-activity">Activity</label><select id="insights-weekday-activity" class="insights-activities"></select><div id="insights-weekdays" class="insights-bars"></div></section>
@@ -169,4 +192,4 @@
         <button id="celebration-view" class="primary-button" type="button">See it in Calendar ↗</button>
       </div>
     </div>
-<script>window.CALENDAR_FIREBASE_ONLY = true;</script><script src="practice-ui.js"></script><script src="sushi-rolls.js"></script><script src="gacha.js?v=checkins-1"></script><script src="journal.js?v=stamps-2"></script><script src="calendar.js?v=stamps-2"></script><script src="calendar-backup.js?v=checkins-1"></script><script src="insights-model.js?v=day-summary-1"></script><script src="insights.js?v=day-summary-1"></script><script type="module" src="firebase-calendar.js?v=stamps-2"></script></body></html>
+<script>window.CALENDAR_FIREBASE_ONLY = true;</script><script src="practice-ui.js"></script><script src="sushi-rolls.js"></script><script src="gacha.js?v=checkins-1"></script><script src="journal.js?v=stamps-2"></script><script src="calendar.js?v=stamps-2"></script><script src="calendar-backup.js?v=checkins-1"></script><script src="insights-model.js?v=weekly-balance-1"></script><script src="insights.js?v=weekly-balance-1"></script><script type="module" src="firebase-calendar.js?v=weekly-balance-1"></script></body></html>

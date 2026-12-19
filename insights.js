@@ -8,11 +8,9 @@
   const pretty = key => new Date(key + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
   const fullDate = key => new Date(key + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
   const number = n => new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(n);
-  const delta = n => `${n > 0 ? '+' : ''}${Math.round(n)} pp`;
-  const countText = n => n === null ? '—' : `${n}/${period()}`;
   const period = () => Number($('period').value);
   const through = () => $('through').value;
-  let data = null, selected = 'quietMoment', heatCell = null;
+  let data = null, selectedCategory = null, heatCell = null;
   const today = () => model.dateKey(new Date());
   const yesterday = () => model.shift(today(), -1);
   let followToday = true;
@@ -38,49 +36,202 @@
     if (text !== undefined) node.textContent = text;
     svg.appendChild(node); return node;
   }
-  function renderSpider() {
-    const values = model.compare(data, through(), period()), svg = $('spider'), mobile = window.innerWidth <= 600;
-    svg.replaceChildren(); svg.setAttribute('viewBox', mobile ? '0 0 440 440' : '0 0 900 800');
-    const cx = mobile ? 220 : 450, cy = mobile ? 220 : 400, radius = mobile ? 150 : 250, labelRadius = mobile ? 186 : 300;
-    const point = (i, r) => { const angle = -Math.PI / 2 + i * 2 * Math.PI / values.length; return [cx + Math.cos(angle) * r, cy + Math.sin(angle) * r]; };
-    for (let k = 1; k <= 4; k++) {
-      svgNode(svg, 'polygon', { points: values.map((_, i) => point(i, radius * k / 4).join(',')).join(' '), fill: 'none', stroke: '#d9e5e6' });
-      svgNode(svg, 'text', { x: cx + 5, y: cy - radius * k / 4 - 5, 'font-size': mobile ? 12 : 15, fill: '#667986' }, k * 25 + '%');
-    }
-    values.forEach((a, i) => {
-      const p = point(i, radius), q = point(i, labelRadius);
-      svgNode(svg, 'line', { x1: cx, y1: cy, x2: p[0], y2: p[1], stroke: '#e0e7eb' });
-      const control = svgNode(svg, 'g', { role: 'button', tabindex: 0, 'data-activity': a.key,
-        'aria-label': a.label + ': ' + (a.now === null ? 'No recorded history' : countText(a.now) + ' recent, ' + countText(a.old) + ' previous'),
-        'aria-pressed': String(a.key === selected), class: 'insights-spoke' });
-      svgNode(control, 'title', {}, a.label);
-      svgNode(control, 'circle', { cx: q[0], cy: q[1], r: 21, fill: a.key === selected ? '#cdebe2' : '#f0f7f5', stroke: a.key === selected ? '#117f6c' : 'none', 'stroke-width': 2 });
-      if (a.icon) svgNode(control, 'image', { href: 'assets/' + a.icon + '.svg', x: q[0] - 14, y: q[1] - 14, width: 28, height: 28, 'aria-hidden': 'true' });
-      else svgNode(control, 'text', { x: q[0], y: q[1] + 7, 'text-anchor': 'middle', 'font-size': 23, fill: '#34495e', 'aria-hidden': 'true' }, a.symbol);
-      const select = () => { selected = a.key; renderSpider(); svg.querySelector(`[data-activity="${a.key}"]`).focus({ preventScroll: true }); };
-      control.addEventListener('click', select);
-      control.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); select(); } });
+  const balanceModes = root.querySelectorAll('[name="insights-balance-mode"]');
+  const balanceSeries = [
+    { key: 'current', label: 'This week', color: '#117f6c' },
+    { key: 'previous', label: 'Previous week', color: '#4569a8', dash: '7 5' },
+    { key: 'average', label: '12-week average', color: '#794ea0', dash: '1 5' },
+  ];
+  const axisButtons = new Map(model.habitCategories.map(category => {
+    const button = element('button', undefined, `insights-balance-axis axis-${category.key}`);
+    const icon = element('img');
+    icon.src = `assets/${category.icon}.svg`;
+    icon.alt = '';
+    button.type = 'button';
+    button.setAttribute('aria-controls', 'insights-spider-detail');
+    button.append(icon, element('span', category.label), element('strong'));
+    button.addEventListener('click', () => {
+      selectedCategory = selectedCategory === category.key ? null : category.key;
+      renderBalance();
     });
-    for (const [field, color, dash] of [['old', '#b84c40', '6 5'], ['now', '#117f6c', '']]) {
-      const complete = values.every(a => a[field] !== null);
-      if (complete) svgNode(svg, 'polygon', { points: values.map((a, i) => point(i, radius * a[field] / period()).join(',')).join(' '), fill: color + '15', stroke: color, 'stroke-width': 2.5, 'stroke-dasharray': dash });
-      else {
-        let path = '';
-        values.forEach((a, i) => {
-          const next = values[(i + 1) % values.length];
-          if (a[field] === null || next[field] === null) return;
-          path += `M${point(i, radius * a[field] / period()).join(',')}L${point((i + 1) % values.length, radius * next[field] / period()).join(',')}`;
-        });
-        svgNode(svg, 'path', { d: path, fill: 'none', stroke: color, 'stroke-width': 2.5, 'stroke-dasharray': dash });
+    $('balance-chart').appendChild(button);
+    return [category.key, button];
+  }));
+  const percent = score => score === null ? '—' : `${Math.round(score)}%`;
+  const averageLabel = count => `${count}-week average`;
+  const changeText = (current, baseline) => {
+    if (current === null || baseline === null) return '—';
+    const change = Math.round(current - baseline);
+    return `${change > 0 ? '+' : ''}${change} pp`;
+  };
+  function renderRadar(categories, series) {
+    const svg = $('spider');
+    const center = 128, radius = 114;
+    const axes = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+    const point = (i, score) => axes[i].map(direction => center + direction * radius * score / 100);
+    svg.replaceChildren();
+    for (const level of [25, 50, 75, 100]) {
+      svgNode(svg, 'polygon', { points: axes.map((_, i) => point(i, level).join(',')).join(' '),
+        fill: 'none', stroke: '#d9e5e6' });
+      svgNode(svg, 'text', { x: center + 4, y: point(0, level)[1] + 3, class: 'insights-ring-label' }, `${level}%`);
+    }
+    for (const [[x1, y1], [x2, y2]] of [[point(0, 100), point(2, 100)], [point(1, 100), point(3, 100)]]) {
+      svgNode(svg, 'line', { x1, y1, x2, y2, stroke: '#d9e5e6' });
+    }
+    for (const { key, color, dash } of series) {
+      const points = categories.map((category, index) => category[key] === null ? null : point(index, category[key]));
+      let path = '';
+      points.forEach((start, i) => {
+        const next = points[(i + 1) % points.length];
+        if (start && next) path += `M${start.join(',')}L${next.join(',')}`;
+      });
+      const style = { stroke: color, 'stroke-width': key === 'current' ? 3.6 : 2.5, 'stroke-linecap': 'round' };
+      if (dash) style['stroke-dasharray'] = dash;
+      if (points.every(Boolean)) {
+        svgNode(svg, 'polygon', { ...style, points: points.map(p => p.join(',')).join(' '), fill: key === 'current' ? '#117f6c23' : 'none' });
+      } else {
+        svgNode(svg, 'path', { ...style, d: path, fill: 'none' });
+      }
+      const marked = new Set();
+      for (const p of points.filter(Boolean)) {
+        if (marked.has(p.join(','))) continue;
+        marked.add(p.join(','));
+        svgNode(svg, 'circle', { cx: p[0], cy: p[1], r: key === 'current' ? 3.7 : 3,
+          fill: key === 'current' ? color : 'none', stroke: color });
       }
     }
-    for (const a of values) if (a.now !== null) {
-      const p = point(a.index, radius * a.now / period());
-      const dot = svgNode(svg, 'circle', { cx: p[0], cy: p[1], r: a.key === selected ? 6 : 3, fill: '#117f6c' });
-      svgNode(dot, 'title', {}, a.label + ': ' + countText(a.now) + ' days logged');
+  }
+  function renderBalanceTable(categories, series, label) {
+    const table = element('table', undefined, 'insights-balance-table');
+    const head = table.createTHead().insertRow();
+    for (const title of ['Category', ...series.map(item => label(item.key))]) {
+      const cell = element('th', title);
+      cell.scope = 'col';
+      head.appendChild(cell);
     }
-    const a = values.find(a => a.key === selected);
-    $('spider-detail').textContent = a.now === null ? `${a.label} · ${a.key === 'todo' && !data.todosLoaded ? 'Task data unavailable' : 'No recorded history'}` : `${a.label} · ${countText(a.now)} recent · ${countText(a.old)} previous · ${delta(a.change)}`;
+    const body = table.createTBody();
+    for (const category of categories) {
+      const row = body.insertRow(), name = element('th', category.label);
+      name.scope = 'row';
+      row.appendChild(name);
+      for (const { key } of series) {
+        const cell = row.insertCell();
+        cell.appendChild(element('strong', percent(category[key])));
+        if (key === 'average' && category.sampleSize) {
+          cell.appendChild(element('span', averageLabel(category.sampleSize)));
+        }
+        if (key !== 'current' && category[key] !== null && category.current !== null) {
+          const change = changeText(category.current, category[key]);
+          const difference = element('span', change);
+          difference.setAttribute('aria-label', `${change.replace(' pp', ' percentage points')}, this week versus ${key === 'average' ? averageLabel(category.sampleSize) : 'previous week'}`);
+          cell.appendChild(difference);
+        }
+      }
+    }
+    $('balance-table').replaceChildren(table);
+  }
+  function renderBalanceDetail(category, series, label, mode) {
+    const target = $('spider-detail');
+    target.hidden = !category;
+    target.replaceChildren();
+    if (!category) return;
+    const title = element('h4', category.label);
+    title.id = 'insights-balance-detail-title';
+    target.appendChild(title);
+    const list = element('div', undefined, 'insights-habit-list');
+    for (const habit of category.habits) {
+      const article = element('article', undefined, 'insights-habit');
+      article.appendChild(element('h5', habit.label));
+      const metrics = element('dl');
+      const metric = (name, value) => {
+        const group = element('div');
+        group.append(element('dt', name), element('dd', value));
+        metrics.appendChild(group);
+      };
+      metric('Completed days', habit.current?.logged ?? 'Unavailable');
+      metric('Weekly target', habit.goal);
+      if (mode === 'pace') metric('Due so far', habit.due);
+      metric('Score', habit.denominator ? percent(habit.current?.score ?? null) : 'Nothing due yet');
+      metric('Bonus days', habit.current?.bonus ?? '—');
+      for (const { key } of series.slice(1)) {
+        const record = habit[key];
+        const value = record ? [
+          `${number(record.logged)} days`,
+          record.score === null ? 'Nothing due yet' : percent(record.score),
+          ...(record.bonus ? [`${number(record.bonus)} bonus`] : []),
+        ].join(' · ') : '—';
+        metric(key === 'average' && category.sampleSize ? averageLabel(category.sampleSize) : label(key), value);
+      }
+      article.appendChild(metrics);
+      list.appendChild(article);
+    }
+    target.appendChild(list);
+  }
+  function balanceSummary(balance, series) {
+    const habits = balance.categories.flatMap(category => category.habits);
+    if (balance.day === 0 && !habits.some(habit => habit.current?.logged)) return 'New week — nothing logged yet';
+    for (const key of ['average', 'previous']) {
+      if (!series.some(item => item.key === key)) continue;
+      const comparable = balance.categories.filter(category => category[key] !== null && category.current !== null);
+      if (!comparable.length) continue;
+      const difference = entry => entry.current - entry[key];
+      const ranked = comparable.slice().sort((a, b) => difference(a) - difference(b));
+      const category = Math.round(difference(ranked[0])) < 0 ? ranked[0] : ranked.at(-1);
+      const change = Math.round(difference(category));
+      if (!change) return 'Habit balance is in line with the selected comparison.';
+      // Each habit uses the same history and weight as its category score.
+      const habitDifference = habit => habit.current.score - habit[key].score;
+      const drivers = category.habits.filter(habit => habit.denominator);
+      drivers.sort((a, b) => Math.sign(change) * (habitDifference(b) - habitDifference(a)));
+      const habit = drivers[0];
+      const weekday = new Date(today() + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'long' });
+      const baseline = key === 'average' ? `your usual ${weekday}` : `last ${weekday}`;
+      const direction = change < 0 ? 'below' : 'above';
+      const past = key === 'average' ? 'usually' : 'last week';
+      const logged = `${habit.current.logged} ${habit.current.logged === 1 ? 'day' : 'days'}`;
+      return `${category.label} is ${Math.abs(change)} percentage points ${direction} ${baseline}, with ${habit.label} logged on ${logged} (${habit.denominator} due) versus ${number(habit[key].logged)} days ${past}.`;
+    }
+    const tracked = habits.filter(habit => habit.current);
+    const completed = tracked.reduce((sum, habit) => sum + Math.min(habit.current.logged, habit.goal), 0);
+    const goal = tracked.reduce((sum, habit) => sum + habit.goal, 0);
+    return `You’ve logged ${completed} of ${goal} weekly target days across ${tracked.length} habits.`;
+  }
+  function renderBalance() {
+    if (!data) return;
+    const mode = [...balanceModes].find(input => input.checked).value;
+    const balance = model.weeklyHabitBalance(data, today(), mode), { categories } = balance;
+    const previous = $('balance-previous').checked, average = $('balance-average').checked;
+    const series = balanceSeries.filter(({ key }) => key === 'current'
+      || (key === 'previous' ? previous : average) && categories.some(category => category[key] !== null));
+    const samples = [...new Set(categories.map(category => category.sampleSize).filter(Boolean))];
+    const label = key => key === 'average' && samples.length
+      ? samples.length === 1 ? averageLabel(samples[0]) : 'Average (up to 12 weeks)'
+      : balanceSeries.find(item => item.key === key).label;
+    $('balance-average-label').textContent = label('average');
+    $('balance-range').textContent = `${pretty(balance.start)}–${fullDate(balance.end)} · Today in progress`;
+    const coverage = [];
+    const unavailable = [!data.todosLoaded && 'Tasks', !data.diaryReady && 'Journalling'].filter(Boolean);
+    if (unavailable.length) coverage.push(`Data unavailable for ${unavailable.join(' and ')}.`);
+    if (previous && categories.some(category => category.previous === null)) {
+      coverage.push(series.some(item => item.key === 'previous')
+        ? 'Some categories lack previous-week tracking coverage.'
+        : 'Previous week unavailable because tracking coverage is incomplete.');
+    }
+    if (average && categories.some(category => !category.sampleSize)) {
+      coverage.push(samples.length ? 'Some categories have no comparable weeks.' : 'Average unavailable because there are no comparable weeks.');
+    }
+    $('balance-coverage').textContent = coverage.join(' ');
+    $('balance-coverage').hidden = !coverage.length;
+    for (const category of categories) {
+      const button = axisButtons.get(category.key);
+      button.lastChild.textContent = percent(category.current);
+      button.setAttribute('aria-label', `${category.label}, ${category.current === null ? 'score unavailable' : percent(category.current)}`);
+      button.setAttribute('aria-expanded', String(selectedCategory === category.key));
+    }
+    renderRadar(categories, series);
+    renderBalanceTable(categories, series, label);
+    renderBalanceDetail(categories.find(category => category.key === selectedCategory), series, label, mode);
+    $('balance-summary').textContent = balanceSummary(balance, series);
   }
   function renderWeekdays() {
     const key = $('weekday-activity').value, bars = $('weekdays'); bars.replaceChildren();
@@ -247,15 +398,23 @@
     const end = through(), length = period();
     if (!model.validDate(end) || end > yesterday()) return;
     $('range').textContent = `${fullDate(model.shift(end, 1 - length))}–${fullDate(end)} · Previous ${length} days`;
-    renderSpider(); renderWeekdays(); heatCell = null; renderTimes(); renderTrend(); renderStreaks(end, length);
+    renderWeekdays(); heatCell = null; renderTimes(); renderTrend(); renderStreaks(end, length);
   }
-  const privateNodes = ['range', 'spider', 'spider-detail', 'weekdays', 'times', 'time-detail', 'timezone', 'timeline', 'trend', 'trend-detail', 'streaks-date', 'streaks-longest', 'streaks-shortest'];
+  const privateNodes = ['range', 'spider', 'spider-detail', 'balance-range', 'balance-table', 'balance-coverage', 'balance-summary', 'weekdays', 'times', 'time-detail', 'timezone', 'timeline', 'trend', 'trend-detail', 'streaks-date', 'streaks-longest', 'streaks-shortest'];
   function sync() {
     const snapshot = window.CalendarCloud?.insights?.();
     if (!window.CalendarCloud?.loaded || !snapshot) {
-      data = null; root.hidden = dayCard.hidden = true; for (const id of privateNodes) $(id).replaceChildren(); return;
+      data = null;
+      root.hidden = dayCard.hidden = true;
+      for (const id of privateNodes) $(id).replaceChildren();
+      for (const button of axisButtons.values()) {
+        button.lastChild.textContent = '';
+        button.removeAttribute('aria-label');
+      }
+      $('balance-average-label').textContent = '12-week average';
+      return;
     }
-    data = model.build(snapshot); root.hidden = dayCard.hidden = false; $('through').max = yesterday(); renderTimeline(); render();
+    data = model.build(snapshot); root.hidden = dayCard.hidden = false; $('through').max = yesterday(); renderTimeline(); renderBalance(); render();
   }
   $('period').addEventListener('change', render);
   $('through').addEventListener('change', () => {
@@ -267,8 +426,9 @@
   $('trend-kind').addEventListener('change', () => data && renderTrend());
   window.addEventListener('calendar:cloud', sync);
   window.addEventListener('focus', sync);
-  let resize;
-  window.addEventListener('resize', () => { window.clearTimeout(resize); resize = window.setTimeout(() => { if (data) renderSpider(); }, 100); });
+  for (const control of [...balanceModes, $('balance-previous'), $('balance-average')]) {
+    control.addEventListener('change', renderBalance);
+  }
   window.CalendarInsights = {
     selectDate(date) {
       if (!model.validDate(date) || date > today()) return;
