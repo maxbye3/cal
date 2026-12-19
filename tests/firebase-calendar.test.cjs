@@ -22,7 +22,7 @@ function setup(initial={}, privateEntries={}){
  runTransaction:async(_,fn)=>{if(deny)throw {code:'permission-denied'};await fn({get:async ref=>snapshot(ref),set:(ref,patch)=>{merge(ref[1]==='diary'?diaryData:data,patch);writes++;},update:(_,patch)=>{for(const key of Object.keys(patch))delete data[key];writes++;}});},
  addEventListener:(type,fn)=>{events[type]=fn;},dispatchEvent(){},
  };
- ctx.window=ctx;vm.createContext(ctx);vm.runInContext(fs.readFileSync(path.join(root,'calendar-backup.js'),'utf8'),ctx);vm.runInContext(fs.readFileSync(path.join(root,'firebase-calendar.js'),'utf8').replace(/^import .*;\n/gm,''),ctx);
+ ctx.window=ctx;vm.createContext(ctx);for(const file of ['weekly-checkins.js','calendar-backup.js'])vm.runInContext(fs.readFileSync(path.join(root,file),'utf8'),ctx);vm.runInContext(fs.readFileSync(path.join(root,'firebase-calendar.js'),'utf8').replace(/^import .*;\n/gm,''),ctx);
  return {ctx,link,status,get data(){return data;},get diaryData(){return diaryData;},get writes(){return writes;},async signin(user=owner){auth.currentUser=user;await authCallback(user);await settle();},deny(value){deny=value;},publish(value,metadata={fromCache:false,hasPendingWrites:false}){data=value;snapshotCallback?.({...snapshot(),metadata});},async click(){await link.click({preventDefault(){}});},events,publishTasks(items,metadata={fromCache:false,hasPendingWrites:false}){todoCallback?.({data:()=>({items}),metadata});}};
 }
 test('signed-out calendar loads read only, owner can write, sign-out preserves server history',async()=>{
@@ -120,7 +120,7 @@ for (const category of ['flossing','creatine']) test(category+' saves once and r
  assert.equal(app.ctx.CalendarCloud.read()[category].has('2026-12-10'),false);
 });
 
-for (const category of ['aiInvestment','quietMoment','exercised','countries','flossing','creatine','ramen']) test('undo '+category+' affects only the selected date and survives reload',async()=>{
+for (const category of ['aiInvestment','quietMoment','exercised','countries','flossing','creatine']) test('undo '+category+' affects only the selected date and survives reload',async()=>{
  const initial={stamps:{[category]:{'2026-12-08':true,'2026-12-09':true},kanji:{'2026-12-08':true}},dailyCounts:{'2026-12-08':{kanji:12}},journalEntries:{'2026-12-08':'Keep me'},capsules:{bestStreak:7}};
  const app=setup(initial);await app.signin();
  app.deny(true);assert.equal(await app.ctx.CalendarCloud.undoCheckin(category,'2026-12-08'),false);assert.ok(app.ctx.CalendarCloud.read()[category].has('2026-12-08'));
@@ -205,12 +205,25 @@ test('rapid stamps save independently and only appear after acknowledgement', as
   });
   const first = cloud.checkin('countries', date);
   assert.equal(cloud.canStamp, true);
-  const second = cloud.checkin('ramen', date);
+  const second = cloud.checkin('creatine', date);
   assert.equal(cloud.read().countries.has(date), false);
-  pending.ramen.resolve();
+  pending.creatine.resolve();
   assert.equal(await second, true);
   pending.countries.reject({code:'permission-denied'});
   assert.equal(await first, false);
-  assert.equal(cloud.read().ramen.has(date), true);
+  assert.equal(cloud.read().creatine.has(date), true);
   assert.equal(cloud.read().countries.has(date), false);
+});
+
+for (const category of ['ramen', 'journalCompilation']) test(category + ' checks the confirmed week and can be re-added after undo', async () => {
+  const app = setup({stamps: {[category]: {'2026-12-06': true}}});
+  await app.signin();
+  assert.equal(await app.ctx.CalendarCloud.checkin(category, '2026-12-05'), false);
+  assert.equal(app.writes, 0);
+  assert.equal(await app.ctx.CalendarCloud.checkin(category, '2026-12-07'), true);
+  assert.equal(await app.ctx.CalendarCloud.checkin(category, '2026-12-07'), true);
+  assert.equal(app.writes, 1);
+  assert.equal(await app.ctx.CalendarCloud.undoCheckin(category, '2026-12-07'), true);
+  assert.equal(await app.ctx.CalendarCloud.checkin(category, '2026-12-13'), true);
+  assert.deepEqual([...app.ctx.CalendarCloud.read()[category]], ['2026-12-06', '2026-12-13']);
 });

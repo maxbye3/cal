@@ -6,7 +6,7 @@ const app = initializeApp({apiKey:'AIzaSyAYu4teVOnU2Hzg_ImPRGxMIiCu7gMOwQg',auth
 const auth = getAuth(app), db = getFirestore(app), target = doc(db, 'calendar', 'calendar'), diary = doc(db, 'calendar', 'diary');
 const operations = new Set();
 const link = document.querySelector('#owner-login'), status = document.querySelector('#owner-status');
-const manualCheckins = ['aiInvestment','quietMoment','exercised','countries','flossing','creatine','ramen'];
+const manualCheckins = ['aiInvestment','quietMoment','exercised','countries','flossing','creatine', ...window.WeeklyCheckins.categories];
 const categories = [...manualCheckins,'gettysburg','gettysburgComplete','burns','katakana','listening','kanji','pomodoro','solar'];
 let todoCounts = {}, todoEvents = [], todoCreatedAt = [], todosLoaded = false, unsubscribeTodos;
 let diaryEntries = {}, diaryReady = false, unsubscribeDiary;
@@ -99,10 +99,22 @@ window.CalendarCloud = {
 async function saveStamp(category, date, earned) {
   if (!window.CalendarCloud.canStamp || !manualCheckins.includes(category) || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
   if ((data.stamps?.[category]?.[date] === true) === earned) return true;
+  const patch = { stamps: { [category]: { [date]: earned } } };
+  if (earned && window.WeeklyCheckins.categories.has(category)) {
+    if (!Number.isFinite(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date) return false;
+    const week = window.WeeklyCheckins.dates(date);
+    let duplicate = false;
+    const saved = await trackedWrite(current => {
+      const stamps = current.stamps?.[category];
+      duplicate = stamps?.[date] !== true && week.some(day => stamps?.[day] === true);
+      return duplicate || stamps?.[date] === true ? null : patch;
+    });
+    return saved && !duplicate;
+  }
   const token = generation;
   // Each stamp is an independent leaf. Firestore resolves the write on server acknowledgement.
   return track(setDoc(target, {
-    stamps: { [category]: { [date]: earned } }, updatedAt: serverTimestamp()
+    ...patch, updatedAt: serverTimestamp()
   }, { merge: true }).then(() => {
     if (generation !== token || !ready) return false;
     data.stamps ??= {};

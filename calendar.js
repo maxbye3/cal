@@ -10,6 +10,7 @@ const read = key => { try { return JSON.parse(localStorage.getItem(key) || '{}')
     { key: 'flossing', label: 'Flossing', icon: 'assets/tooth.svg' },
     { key: 'creatine', label: 'Supplement', icon: 'assets/pill.svg' },
     { key: 'ramen', label: 'Ramen video', icon: 'assets/ramen.svg' },
+    { key: 'journalCompilation', label: 'Journal compilation', icon: 'assets/book.svg' },
   ];
   const STAMP_TYPES = [
     ...CHECKINS,
@@ -44,9 +45,12 @@ const elements = Object.fromEntries(['monthLabel','calendarGrid','previousMonth'
 
   const pendingCheckins = new Set();
   const canStamp = () => !window.CALENDAR_FIREBASE_ONLY || (window.CalendarCloud?.canStamp ?? window.CalendarCloud?.writable);
+  const checkinDates = (key, date) => window.WeeklyCheckins.categories.has(key) ? window.WeeklyCheckins.dates(date) : [date];
+  const checkinOperation = (key, date) => key + ':' + checkinDates(key, date)[0];
+  const isStamped = (completions, key, date) => checkinDates(key, date).some(day => completions[key].has(day));
   function updateCheckin(button, key, date, completions) {
-    const stamped = completions[key].has(date);
-    const pending = pendingCheckins.has(key + ':' + date);
+    const stamped = isStamped(completions, key, date);
+    const pending = pendingCheckins.has(checkinOperation(key, date));
     button.disabled = stamped || pending || !canStamp();
     button.setAttribute('aria-pressed', String(stamped));
     button.setAttribute('aria-busy', String(pending));
@@ -58,8 +62,9 @@ const elements = Object.fromEntries(['monthLabel','calendarGrid','previousMonth'
   async function saveCheckin(key, date, status = document.querySelector('#checkin-status')) {
     const type = CHECKINS.find(type => type.key === key);
     const parsed = new Date(date + 'T12:00:00');
-    const operation = key + ':' + date;
-    if (!type || dateKey(parsed) !== date || date > dateKey(new Date()) || pendingCheckins.has(operation) || getCalendarCompletions()[key].has(date)) return;
+    if (!type || dateKey(parsed) !== date || date > dateKey(new Date())) return;
+    const operation = checkinOperation(key, date);
+    if (pendingCheckins.has(operation) || isStamped(getCalendarCompletions(), key, date)) return;
     if (!canStamp()) return;
     pendingCheckins.add(operation);
     updateToday(getCalendarCompletions());
@@ -87,16 +92,16 @@ const elements = Object.fromEntries(['monthLabel','calendarGrid','previousMonth'
     }
   }
 
-  const healthCheckins = document.querySelector('#health-checkins');
-  const healthToggle = document.querySelector('#health-checkins-toggle');
-  window.addEventListener('click', event => {
-    if (healthCheckins.open && !healthCheckins.contains(event.target)) healthCheckins.open = false;
-  });
-  healthCheckins.addEventListener('keydown', event => {
-    if (event.key !== 'Escape' || !healthCheckins.open) return;
-    event.preventDefault();
-    healthCheckins.open = false;
-    healthToggle.focus();
+  document.querySelectorAll('.checkin-dropdown').forEach(dropdown => {
+    window.addEventListener('click', event => {
+      if (dropdown.open && !dropdown.contains(event.target)) dropdown.open = false;
+    });
+    window.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || !dropdown.open) return;
+      event.preventDefault();
+      dropdown.open = false;
+      dropdown.querySelector('summary').focus();
+    });
   });
 
   CHECKINS.forEach(({key}) => {
@@ -237,7 +242,7 @@ const elements = Object.fromEntries(['monthLabel','calendarGrid','previousMonth'
     const stamp = document.createElement(removable ? 'button' : 'span');
     if (removable) {
       stamp.type = 'button';
-      const operation = type.key + ':' + key;
+      const operation = checkinOperation(type.key, key);
       stamp.disabled = !canStamp() || pendingCheckins.has(operation);
       stamp.setAttribute('aria-busy', String(pendingCheckins.has(operation)));
       stamp.setAttribute('aria-label', 'Remove ' + type.label + ' stamp for ' + dateLabel);

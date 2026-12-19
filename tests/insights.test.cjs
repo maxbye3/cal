@@ -8,12 +8,14 @@ test('periods use complete civil dates, count each activity once, and keep unkno
   const data = snapshot({completions: {
     exercised: new Set(['2026-12-03','2026-12-04','2026-12-10','2026-12-11','2026-02-31']),
     ramen: new Set(['2026-12-07', '2026-12-10']),
+    journalCompilation: new Set(['2026-12-08']),
     kanjiStats: {'2026-12-09':{answered:3,correct:0}},
     dailyCounts: {'2026-12-10': {exercised: 4},'2026-12-09':{katakana:0,katakanaAccuracy:{correct:0,attempted:3}}},
   }, entries: {'2026-12-10':'An entry','2026-12-09':'  ','bad-date':'ignore'}});
   const scores = model.compare(data,'2026-12-10',7);
-  assert.equal(scores.length,14);
+  assert.equal(scores.length,15);
   assert.equal(scores.find(a=>a.key==='ramen').now,2);
+  assert.equal(scores.find(a=>a.key==='journalCompilation').now,1);
   assert.equal(scores.some(a => a.key.startsWith('gettysburg')), false);
   const exercise = scores.find(a=>a.key==='exercised');
   assert.equal(exercise.now,2); assert.equal(exercise.old,1); assert.equal(exercise.run,1);
@@ -82,7 +84,7 @@ test('day summary separates stamped routines, completed recitations, and pending
 });
 test('streak leaderboard ranks five per end by current run and breaks ties by days logged', () => {
   const end = '2026-12-10';
-  const keys = model.activities.filter(activity => !['journal', 'todo', 'pomodoro', 'ramen'].includes(activity.key)).map(activity => activity.key);
+  const keys = model.activities.filter(activity => !['journal', 'todo', 'pomodoro', 'ramen', 'journalCompilation'].includes(activity.key)).map(activity => activity.key);
   const runs = [8, 4, 4, 3, 2, 1, 1, 0, 0, 0];
   const completions = Object.fromEntries(keys.map((key, index) => [key, [
     '2026-11-10',

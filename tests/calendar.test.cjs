@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
 const root = path.resolve(__dirname, '..');
-const keys = ['aiInvestment', 'quietMoment', 'exercised', 'countries','flossing','creatine','ramen'];
+const keys = ['aiInvestment', 'quietMoment', 'exercised', 'countries','flossing','creatine','ramen','journalCompilation'];
 function launch(saved = new Map(), clock = {now: new Date(2026, 11, 3, 12).getTime()}, cloud = null) {
   const nodes = {};
   const node = () => ({children:[], attributes:{}, dataset:{}, style:{}, classList:{add(){}}, addEventListener(type,fn){this[type]=fn;}, setAttribute(k,v){this.attributes[k]=v;}, appendChild(n){this.children.push(n);}, replaceChildren(){this.children=[];}});
@@ -13,18 +13,38 @@ function launch(saved = new Map(), clock = {now: new Date(2026, 11, 3, 12).getTi
   class Clock extends Date {constructor(...args){super(...(args.length?args:[clock.now]));}}
   const storage={getItem:k=>saved.get(k)||null,setItem:(k,v)=>saved.set(k,v)};
   const window={CALENDAR_FIREBASE_ONLY:!!cloud,CalendarCloud:cloud,PracticeUI:{hats(){const activity=JSON.parse(saved.get('gettysburg-activity-v1')||'{}'); return new Set(Object.keys(activity));}},PracticeGacha:{update(c){completions=c;}},addEventListener:(type,fn)=>events[type]=fn,setInterval(){}};
-  vm.runInNewContext(fs.readFileSync(path.join(root,'calendar.js'),'utf8'),{Date:Clock,Intl,localStorage:storage,window,document:{getElementById:id=>nodes[id],querySelector:s=>nodes[s.slice(1)],createElement:node}});
+  const context = vm.createContext({Date:Clock,Intl,localStorage:storage,window,document:{getElementById:id=>nodes[id],querySelector:s=>nodes[s.slice(1)],querySelectorAll:()=>[nodes['health-checkins'],nodes['weekly-checkins']],createElement:node}});
+  for (const file of ['weekly-checkins.js', 'calendar.js']) vm.runInContext(fs.readFileSync(path.join(root,file),'utf8'),context);
   return {nodes,saved,events,clock,storage,history:window.CalendarHistory,completions:()=>completions,cell:date=>nodes['calendar-grid'].children.find(c=>c.dataset.date===date)};
 }
 test('icons stamp once, survive reload, and become available after midnight',()=>{
  let app=launch();
  for(const key of keys){app.nodes['checkin-'+key].click();app.nodes['checkin-'+key].click();assert.deepEqual(JSON.parse(app.saved.get('practice-checkins-v1'))[key],['2026-12-03']);assert.equal(app.nodes['checkin-'+key].attributes['aria-pressed'],'true');}
  app=launch(app.saved);for(const key of keys)assert.equal(app.nodes['checkin-'+key].disabled,true);
- app.clock.now=new Date(2026,11,4,1).getTime();app.events.focus();for(const key of keys)assert.equal(app.nodes['checkin-'+key].disabled,false);
+ app.clock.now=new Date(2026,11,4,1).getTime();app.events.focus();for(const key of keys.slice(0, -2))assert.equal(app.nodes['checkin-'+key].disabled,false);
  assert.equal(app.nodes['calendar-grid'].children.length,42);
 });
 
-test('past-day controls save all seven stamps to that date, preserve today, and reload without duplicates',async()=>{
+for (const key of ['ramen', 'journalCompilation']) test(key + ' stamps the selected date once per Monday–Sunday week', async () => {
+  const app = launch();
+  const container = app.nodes['journal-checkins'], status = app.nodes['journal-checkin-status'];
+  app.history.renderDayCheckins('2026-11-30', container, status);
+  await container.children[keys.indexOf(key)].click();
+  const today = app.nodes['checkin-' + key];
+  assert.equal(today.disabled, true);
+  today.click();
+  assert.deepEqual([...app.completions()[key]], ['2026-11-30']);
+  app.clock.now = new Date(2026, 11, 6, 23).getTime();
+  app.events.focus();
+  assert.equal(today.disabled, true);
+  app.clock.now = new Date(2026, 11, 7, 0).getTime();
+  app.events.focus();
+  assert.equal(today.disabled, false);
+  today.click();
+  assert.deepEqual([...app.completions()[key]], ['2026-11-30', '2026-12-07']);
+});
+
+test('past-day controls save all manual stamps to that date, preserve today, and reload without duplicates',async()=>{
  const app=launch(),container=app.nodes['journal-checkins'],status=app.nodes['journal-checkin-status'];
  app.nodes['checkin-exercised'].click();
  app.history.renderDayCheckins('2026-11-30',container,status);
@@ -91,7 +111,7 @@ test('existing stamps and scores appear without rewriting practice history',()=>
 });
 test('a failed save does not award a stamp; another tab preserves other check-ins',()=>{
  const app=launch();app.storage.setItem=()=>{throw Error('full');};app.nodes['checkin-exercised'].click();assert.equal(app.completions().exercised.size,0);assert.match(app.nodes['checkin-status'].textContent,/could not save/);
- const a=launch(),b=launch(a.saved);a.nodes['checkin-aiInvestment'].click();b.nodes['checkin-quietMoment'].click();a.nodes['checkin-exercised'].click();b.nodes['checkin-countries'].click();a.nodes['checkin-flossing'].click();b.nodes['checkin-creatine'].click();a.nodes['checkin-ramen'].click();for(const key of keys)assert.equal(JSON.parse(a.saved.get('practice-checkins-v1'))[key].length,1);
+ const a=launch(),b=launch(a.saved);a.nodes['checkin-aiInvestment'].click();b.nodes['checkin-quietMoment'].click();a.nodes['checkin-exercised'].click();b.nodes['checkin-countries'].click();a.nodes['checkin-flossing'].click();b.nodes['checkin-creatine'].click();a.nodes['checkin-ramen'].click();b.nodes['checkin-journalCompilation'].click();for(const key of keys)assert.equal(JSON.parse(a.saved.get('practice-checkins-v1'))[key].length,1);
 });
 
 const text=node=>String(node.textContent||'')+(node.children||[]).map(text).join(' ');

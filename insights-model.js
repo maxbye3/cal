@@ -12,6 +12,7 @@
     { key: 'flossing', label: 'Flossing', icon: 'tooth' },
     { key: 'creatine', label: 'Supplement', icon: 'pill' },
     { key: 'ramen', label: 'Ramen video', icon: 'ramen' },
+    { key: 'journalCompilation', label: 'Journal compilation', icon: 'book' },
     { key: 'burns', label: 'Burns practice', icon: 'haggis' },
     { key: 'katakana', label: 'Katakana', symbol: 'カ' },
     { key: 'listening', label: 'N5 listening', symbol: '♪' },
