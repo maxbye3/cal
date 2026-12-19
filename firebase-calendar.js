@@ -1,6 +1,6 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js';
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
-import { getFirestore, doc, runTransaction, serverTimestamp, deleteField, getDocFromServer, onSnapshot } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
+import { getFirestore, doc, setDoc, runTransaction, serverTimestamp, deleteField, getDocFromServer, onSnapshot } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
 
 const app = initializeApp({apiKey:'AIzaSyAYu4teVOnU2Hzg_ImPRGxMIiCu7gMOwQg',authDomain:'maxbye-b0852.firebaseapp.com',projectId:'maxbye-b0852',storageBucket:'maxbye-b0852.firebasestorage.app',messagingSenderId:'57012876259',appId:'1:57012876259:web:c028eede6f0ddaa015a6d6'});
 const auth = getAuth(app), db = getFirestore(app), target = doc(db, 'calendar', 'calendar'), diary = doc(db, 'calendar', 'diary');
@@ -12,7 +12,21 @@ let todoCounts = {}, todoEvents = [], todoCreatedAt = [], todosLoaded = false, u
 let diaryEntries = {}, diaryReady = false, unsubscribeDiary;
 let data = {}, ready = false, busy = 0, generation = 0, unsubscribe;
 const owner = user => user?.email?.toLowerCase() === 'maxbye@gmail.com' && user.emailVerified;
-const emit = () => window.dispatchEvent(new Event('calendar:cloud'));
+let renderFrame;
+function emit() {
+  // Combine calendar, diary and task snapshots that arrive before the same paint.
+  if (!ready) {
+    if (renderFrame) window.cancelAnimationFrame(renderFrame);
+    renderFrame = undefined;
+    window.dispatchEvent(new Event('calendar:cloud'));
+    return;
+  }
+  if (renderFrame) return;
+  renderFrame = window.requestAnimationFrame(() => {
+    renderFrame = undefined;
+    window.dispatchEvent(new Event('calendar:cloud'));
+  });
+}
 const message = text => { status.textContent = text; };
 function renderAccount() {
   link.textContent = owner(auth.currentUser) ? 'sign out' : 'I am max';
@@ -40,7 +54,8 @@ function burnsCompletedDays() {
 window.CalendarCloud = {
   get signedIn() { return owner(auth.currentUser); },
   get loaded() { return ready; },
-  get writable() { return owner(auth.currentUser) && ready && navigator.onLine && !busy; },
+  get canStamp() { return owner(auth.currentUser) && ready && navigator.onLine; },
+  get writable() { return this.canStamp && !busy; },
   read() {
     const dailyCounts = {...data.dailyCounts};
     for (const [date, count] of Object.entries(todoCounts)) dailyCounts[date] = {...dailyCounts[date], todo: count};
@@ -70,15 +85,8 @@ window.CalendarCloud = {
     const saved = data.capsules || {};
     return { version: saved.version || 2, bestStreak: saved.bestStreak || 0, rewards: saved.rewards || {}, rewardCycles: saved.rewardCycles || {}, sushiWeeks: Array.isArray(saved.sushiWeeks) ? saved.sushiWeeks : Object.values(saved.sushiWeeks || {}) };
   },
-  async checkin(category, date) {
-    if (!manualCheckins.includes(category) || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
-    return trackedWrite(current => current.stamps?.[category]?.[date] === true ? null : { stamps: { [category]: { [date]: true } } });
-  },
-  async undoCheckin(category, date) {
-    if (!manualCheckins.includes(category) || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
-    return trackedWrite(current => current.stamps?.[category]?.[date] === true
-      ? { stamps: { [category]: { [date]: false } } } : null);
-  },
+  checkin(category, date) { return saveStamp(category, date, true); },
+  undoCheckin(category, date) { return saveStamp(category, date, false); },
   async saveCapsules(value) {
     return trackedWrite(current => {
       const incoming = window.CalendarBackup.snapshot({ ...window.CalendarCloud.read(), dailyCounts: {} }, { getItem: () => JSON.stringify(value) });
@@ -88,14 +96,35 @@ window.CalendarCloud = {
     });
   },
 };
+async function saveStamp(category, date, earned) {
+  if (!window.CalendarCloud.canStamp || !manualCheckins.includes(category) || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+  if ((data.stamps?.[category]?.[date] === true) === earned) return true;
+  const token = generation;
+  // Each stamp is an independent leaf. Firestore resolves the write on server acknowledgement.
+  return track(setDoc(target, {
+    stamps: { [category]: { [date]: earned } }, updatedAt: serverTimestamp()
+  }, { merge: true }).then(() => {
+    if (generation !== token || !ready) return false;
+    data.stamps ??= {};
+    data.stamps[category] ??= {};
+    data.stamps[category][date] = earned;
+    renderStatus();
+    emit();
+    return true;
+  }).catch(error => {
+    if (generation === token) showError(error);
+    return false;
+  }));
+}
 function trackedWrite(patch, ref = target) {
-  const operation = write(patch, ref).catch(error => { showError(error); return false; });
+  return track(write(patch, ref));
+}
+function track(operation) {
   operations.add(operation);
   void operation.then(() => operations.delete(operation));
   return operation;
 }
-const learn = document.querySelector('.go-learn');
-learn?.addEventListener('click', async event => {
+for (const learn of document.querySelectorAll('.go-learn')) learn.addEventListener('click', async event => {
   if (!operations.size) return;
   event.preventDefault();
   let saved = true;
@@ -117,7 +146,7 @@ async function write(patch, ref) {
     const confirmed = await getDocFromServer(ref);
     if (token !== generation) return false;
     if (ref === diary) { diaryEntries = confirmed.data()?.journalEntries || {}; emit(); }
-    else apply(confirmed.data());
+    else if (!confirmed.metadata.hasPendingWrites) apply(confirmed.data());
     return true;
   } catch (error) { if (token === generation) showError(error); return false; }
   finally { busy--; if (token === generation) { if (ready && !busy && navigator.onLine && status.textContent === 'Saving…') renderStatus(); window.dispatchEvent(new Event('calendar:cloud-status')); } }
@@ -140,14 +169,12 @@ async function connectDiary(user, token, legacy) {
       transaction.update(target, { journalEntries: deleteField() });
     });
   }
-  const confirmed = await getDocFromServer(diary);
   if (token !== generation) return;
   function applyDiary(snapshot) {
     diaryEntries = snapshot.data()?.journalEntries || {};
     diaryReady = true;
     emit();
   }
-  applyDiary(confirmed);
   unsubscribeDiary = onSnapshot(diary, { includeMetadataChanges: true }, snapshot => {
     if (token === generation && !snapshot.metadata.hasPendingWrites && !snapshot.metadata.fromCache) applyDiary(snapshot);
   }, error => {
@@ -160,12 +187,14 @@ async function connect(user) {
   clearDiary();
   unsubscribe?.(); unsubscribe = undefined; unsubscribeTodos?.(); unsubscribeTodos = undefined; todoCounts = {}; todoEvents = []; todoCreatedAt = []; todosLoaded = false; ready = false; data = {}; emit(); renderStatus();
   try {
-    let snapshot = await getDocFromServer(target);
-    if (token !== generation) return;
-    apply(snapshot.data());
-    if (owner(user)) void connectDiary(user, token, Object.hasOwn(snapshot.data() || {}, 'journalEntries')).catch(error => {
-      if (token === generation) { clearDiary(); showError(error); emit(); }
-    });
+    unsubscribe = onSnapshot(target, { includeMetadataChanges: true }, snapshot => {
+      if (token !== generation || snapshot.metadata.hasPendingWrites || snapshot.metadata.fromCache) return;
+      const initial = !ready;
+      apply(snapshot.data());
+      if (initial && owner(user)) void connectDiary(user, token, Object.hasOwn(data, 'journalEntries')).catch(error => {
+        if (token === generation) { clearDiary(); showError(error); emit(); }
+      });
+    }, error => { if (token === generation) { ready = false; showError(error); emit(); } });
     unsubscribeTodos = onSnapshot(doc(db, 'sharedTodos', 'tasks'), { includeMetadataChanges: true }, snapshot => {
       if (token !== generation || snapshot.metadata.hasPendingWrites || snapshot.metadata.fromCache) return;
       todoCounts = {}; todoEvents = []; todoCreatedAt = [];
@@ -189,10 +218,6 @@ async function connect(user) {
       if (status) status.textContent = 'Could not load completed tasks. Reconnect to try again.';
       emit();
     });
-    unsubscribe = onSnapshot(target, { includeMetadataChanges: true }, snapshot => {
-      if (token !== generation || snapshot.metadata.hasPendingWrites || snapshot.metadata.fromCache) return;
-      apply(snapshot.data());
-    }, error => { if (token === generation) { ready = false; showError(error); emit(); } });
   } catch (error) { if (token === generation) { ready = false; showError(error); emit(); } }
 }
 link.addEventListener('click', async event => {

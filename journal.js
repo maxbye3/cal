@@ -84,7 +84,7 @@
   window.addEventListener('calendar:cloud', () => {
     if (!selected) return;
     if (!canEdit()) {
-      if (window.CalendarCloud?.signedIn) { permission(); return; }
+      if (window.CalendarCloud?.signedIn) { stamps(); permission(); return; }
       if (input.hidden) { stamps(); return; }
       dialog.close(); selected = undefined; input.value = ''; $('journal-compilation').value = ''; return;
     }

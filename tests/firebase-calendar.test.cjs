@@ -7,12 +7,18 @@ function setup(initial={}, privateEntries={}){
  const auth={currentUser:null},events={};const link={addEventListener(_,fn){this.click=fn;}},status={textContent:''};
  function merge(a,b){for(const [k,v]of Object.entries(b)){if(v&&typeof v==='object'&&!Array.isArray(v))a[k]=merge(a[k]&&typeof a[k]==='object'?a[k]:{},v);else a[k]=v;}return a;}
  const snapshot=(ref)=>({data:()=>structuredClone(ref?.[1]==='diary'?diaryData:data),exists:()=>true,metadata:{fromCache:false,hasPendingWrites:false}});
- const ctx={console,Date,JSON,Set,Object,Promise,Error,Event:class{constructor(type){this.type=type;}},navigator:{onLine:true},
- document:{querySelector:s=>s==='.go-learn'?null:s==='#owner-login'?link:status},localStorage:{getItem:()=>'{"doNotImport":true}',setItem(){throw Error('Must not write local history');}},
+ const ctx={requestAnimationFrame:setImmediate,cancelAnimationFrame:clearImmediate,console,Date,JSON,Set,Object,Promise,Error,Event:class{constructor(type){this.type=type;}},navigator:{onLine:true},
+ document:{querySelectorAll:()=>[],querySelector:s=>s==='.go-learn'?null:s==='#owner-login'?link:status},localStorage:{getItem:()=>'{"doNotImport":true}',setItem(){throw Error('Must not write local history');}},
  initializeApp:()=>({}),getAuth:()=>auth,getFirestore:()=>({}),doc:(_,...parts)=>{assert.ok(JSON.stringify(parts)==='["calendar","calendar"]'||JSON.stringify(parts)==='["sharedTodos","tasks"]'||JSON.stringify(parts)==='["calendar","diary"]');return parts;},
  GoogleAuthProvider:class{setCustomParameters(){}},signInWithPopup:async()=>{},signOut:async()=>{auth.currentUser=null;await authCallback(null);},onAuthStateChanged:(_,fn)=>authCallback=fn,
  serverTimestamp:()=> 'now',deleteField:()=>undefined,getDocFromServer:async ref=>{if(deny || ref[1]==='diary' && auth.currentUser!==owner)throw {code:'permission-denied'};return snapshot(ref);},
- onSnapshot:(ref,opts,fn)=>{if(ref[0]==='sharedTodos'){todoCallback=fn;return ()=>todoCallback=null;}if(ref[1]==='diary')return ()=>{};snapshotCallback=fn;return ()=>snapshotCallback=null;},
+ onSnapshot:(ref,opts,fn)=>{if(ref[0]==='sharedTodos'){todoCallback=fn;return ()=>todoCallback=null;}queueMicrotask(()=>fn(snapshot(ref)));if(ref[1]==='diary')return ()=>{};snapshotCallback=fn;return ()=>snapshotCallback=null;},
+ setDoc:async(ref,patch,options)=>{
+   assert.equal(options.merge,true);
+   if(deny)throw {code:'permission-denied'};
+   merge(data,patch);
+   writes++;
+ },
  runTransaction:async(_,fn)=>{if(deny)throw {code:'permission-denied'};await fn({get:async ref=>snapshot(ref),set:(ref,patch)=>{merge(ref[1]==='diary'?diaryData:data,patch);writes++;},update:(_,patch)=>{for(const key of Object.keys(patch))delete data[key];writes++;}});},
  addEventListener:(type,fn)=>{events[type]=fn;},dispatchEvent(){},
  };
@@ -185,4 +191,26 @@ test('task additions include unfinished tasks and follow confirmed snapshots wit
  assert.equal(app.ctx.CalendarCloud.insights().todoCreatedAt.length,2);assert.equal(app.ctx.CalendarCloud.insights().events.length,1);
  app.publishTasks([],{fromCache:true,hasPendingWrites:false});assert.equal(app.ctx.CalendarCloud.insights().todoCreatedAt.length,2);
  app.publishTasks([]);assert.equal(app.ctx.CalendarCloud.insights().todoCreatedAt.length,0);assert.equal(app.writes,0);
+});
+
+test('rapid stamps save independently and only appear after acknowledgement', async () => {
+  const app = setup();
+  await app.signin();
+  const cloud = app.ctx.CalendarCloud;
+  const date = '2026-12-08';
+  const pending = {};
+  app.ctx.setDoc = (_, patch) => new Promise((resolve, reject) => {
+    const category = Object.keys(patch.stamps)[0];
+    pending[category] = { resolve, reject };
+  });
+  const first = cloud.checkin('countries', date);
+  assert.equal(cloud.canStamp, true);
+  const second = cloud.checkin('ramen', date);
+  assert.equal(cloud.read().countries.has(date), false);
+  pending.ramen.resolve();
+  assert.equal(await second, true);
+  pending.countries.reject({code:'permission-denied'});
+  assert.equal(await first, false);
+  assert.equal(cloud.read().ramen.has(date), true);
+  assert.equal(cloud.read().countries.has(date), false);
 });

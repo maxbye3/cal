@@ -1,8 +1,14 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Calendar</title><link rel="icon" href="assets/dumbbell.svg"><link rel="stylesheet" href="katakana.css"><link rel="stylesheet" href="app-ui.css"><link rel="stylesheet" href="calendar.css?v=checkins-1"><link rel="stylesheet" href="insights.css?v=day-summary-1"></head><body class="firebase-loading"><main class="app-shell"><div class="calendar-tools"><div class="checkin-buttons" aria-label="Daily check-ins">
-<button id="checkin-aiInvestment" type="button" aria-label="AI investment" title="AI investment" aria-pressed="false"><span aria-hidden="true">🤖</span></button>
-<button id="checkin-quietMoment" type="button" aria-label="Quiet moment" title="Quiet moment" aria-pressed="false"><img src="assets/meditating-buddha.svg" alt="" width="32" height="32"></button>
-<button id="checkin-exercised" type="button" aria-label="Exercised" title="Exercised" aria-pressed="false"><img src="assets/dumbbell.svg" alt="" width="32" height="32"></button>
-<button id="checkin-countries" type="button" aria-label="Countries" title="Countries" aria-pressed="false"><img src="assets/globe.svg" alt="" width="32" height="32"></button>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Calendar</title>
+<link rel="preconnect" href="https://firestore.googleapis.com">
+<link rel="modulepreload" href="firebase-calendar.js?v=stamps-2">
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js">
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js">
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js">
+<link rel="icon" href="assets/dumbbell.svg"><link rel="stylesheet" href="katakana.css"><link rel="stylesheet" href="app-ui.css"><link rel="stylesheet" href="calendar.css?v=stamps-2"><link rel="stylesheet" href="insights.css?v=day-summary-1"></head><body class="firebase-loading"><main class="app-shell"><div class="calendar-tools"><div class="checkin-buttons" aria-label="Daily check-ins">
+<button disabled id="checkin-aiInvestment" type="button" aria-label="AI investment" title="AI investment" aria-pressed="false"><span aria-hidden="true">🤖</span></button>
+<button disabled id="checkin-quietMoment" type="button" aria-label="Quiet moment" title="Quiet moment" aria-pressed="false"><img src="assets/meditating-buddha.svg" alt="" width="32" height="32"></button>
+<button disabled id="checkin-exercised" type="button" aria-label="Exercised" title="Exercised" aria-pressed="false"><img src="assets/dumbbell.svg" alt="" width="32" height="32"></button>
+<button disabled id="checkin-countries" type="button" aria-label="Countries" title="Countries" aria-pressed="false"><img src="assets/globe.svg" alt="" width="32" height="32"></button>
 <details id="health-checkins" class="checkin-dropdown">
   <summary id="health-checkins-toggle" aria-label="Flossing and supplement" title="Flossing and supplement">
     <span class="checkin-dropdown-icons" aria-hidden="true">
@@ -11,11 +17,11 @@
     </span>
   </summary>
   <div class="checkin-dropdown-options">
-    <button id="checkin-flossing" type="button" aria-label="Flossing" title="Flossing" aria-pressed="false"><img src="assets/tooth.svg" alt="" width="32" height="32"></button>
-    <button id="checkin-creatine" type="button" aria-label="Supplement" title="Supplement" aria-pressed="false"><img src="assets/pill.svg" alt="" width="32" height="32"></button>
+    <button disabled id="checkin-flossing" type="button" aria-label="Flossing" title="Flossing" aria-pressed="false"><img src="assets/tooth.svg" alt="" width="32" height="32"></button>
+    <button disabled id="checkin-creatine" type="button" aria-label="Supplement" title="Supplement" aria-pressed="false"><img src="assets/pill.svg" alt="" width="32" height="32"></button>
   </div>
 </details>
-<button id="checkin-ramen" type="button" aria-label="Ramen video" title="Ramen video" aria-pressed="false"><img src="assets/ramen.svg" alt="" width="32" height="32"></button>
+<button disabled id="checkin-ramen" type="button" aria-label="Ramen video" title="Ramen video" aria-pressed="false"><img src="assets/ramen.svg" alt="" width="32" height="32"></button>
 </div><div class="calendar-upload"><a class="text-button go-learn" href="https://maxbye.co/japanese/" aria-label="Go Learn" title="Go Learn"><span aria-hidden="true">カ</span></a><a class="text-button go-learn" href="https://maxbye.co/pomodoro/" aria-label="Pomodoro" title="Pomodoro"><img src="assets/tomato.svg" alt="" width="32" height="32"></a><a class="text-button go-learn" href="https://maxbye3.github.io/Todos" aria-label="Todos" title="Todos"><img src="assets/checklist.svg" alt="" width="32" height="32"></a><a class="text-button go-learn" href="https://maxbye.co/solar/" aria-label="Solar" title="Solar"><img src="assets/solar.svg" alt="" width="32" height="32"></a></div></div><p id="checkin-status" class="sr-only" role="status" aria-live="polite"></p>        <div class="calendar-card">
           <div class="calendar-view-tools"><div class="calendar-view-switch" role="group" aria-label="Calendar view"><button id="month-view" type="button" aria-pressed="true">Month</button><button id="week-view" type="button" aria-pressed="false">Week</button></div><button id="calendar-today" type="button">Today</button></div>
           <div class="month-toolbar">
@@ -163,4 +169,4 @@
         <button id="celebration-view" class="primary-button" type="button">See it in Calendar ↗</button>
       </div>
     </div>
-<script>window.CALENDAR_FIREBASE_ONLY = true;</script><script src="practice-ui.js"></script><script src="sushi-rolls.js"></script><script src="gacha.js?v=checkins-1"></script><script src="journal.js?v=historical-stamps-1"></script><script src="calendar.js?v=day-summary-1"></script><script src="calendar-backup.js?v=checkins-1"></script><script src="insights-model.js?v=day-summary-1"></script><script src="insights.js?v=day-summary-1"></script><script type="module" src="firebase-calendar.js?v=day-summary-1"></script></body></html>
+<script>window.CALENDAR_FIREBASE_ONLY = true;</script><script src="practice-ui.js"></script><script src="sushi-rolls.js"></script><script src="gacha.js?v=checkins-1"></script><script src="journal.js?v=stamps-2"></script><script src="calendar.js?v=stamps-2"></script><script src="calendar-backup.js?v=checkins-1"></script><script src="insights-model.js?v=day-summary-1"></script><script src="insights.js?v=day-summary-1"></script><script type="module" src="firebase-calendar.js?v=stamps-2"></script></body></html>

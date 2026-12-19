@@ -43,13 +43,26 @@ const elements = Object.fromEntries(['monthLabel','calendarGrid','previousMonth'
   }
 
   const pendingCheckins = new Set();
+  const canStamp = () => !window.CALENDAR_FIREBASE_ONLY || (window.CalendarCloud?.canStamp ?? window.CalendarCloud?.writable);
+  function updateCheckin(button, key, date, completions) {
+    const stamped = completions[key].has(date);
+    const pending = pendingCheckins.has(key + ':' + date);
+    button.disabled = stamped || pending || !canStamp();
+    button.setAttribute('aria-pressed', String(stamped));
+    button.setAttribute('aria-busy', String(pending));
+  }
+  function updateToday(completions) {
+    const today = dateKey(new Date());
+    CHECKINS.forEach(({key}) => updateCheckin(document.querySelector('#checkin-' + key), key, today, completions));
+  }
   async function saveCheckin(key, date, status = document.querySelector('#checkin-status')) {
     const type = CHECKINS.find(type => type.key === key);
     const parsed = new Date(date + 'T12:00:00');
     const operation = key + ':' + date;
     if (!type || dateKey(parsed) !== date || date > dateKey(new Date()) || pendingCheckins.has(operation) || getCalendarCompletions()[key].has(date)) return;
-    if (window.CALENDAR_FIREBASE_ONLY && !window.CalendarCloud?.writable) return;
+    if (!canStamp()) return;
     pendingCheckins.add(operation);
+    updateToday(getCalendarCompletions());
     let saved = false;
     try {
       if (window.CALENDAR_FIREBASE_ONLY) saved = await window.CalendarCloud.checkin(key, date);
@@ -64,9 +77,13 @@ const elements = Object.fromEntries(['monthLabel','calendarGrid','previousMonth'
     } catch { /* Keep confirmed history unchanged when a save fails. */ }
     finally {
       pendingCheckins.delete(operation);
-      refreshCalendar();
+      if (window.CALENDAR_FIREBASE_ONLY) updateToday(getCalendarCompletions());
+      else refreshCalendar();
       const dateLabel = parsed.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
-      if (!status.dataset.date || status.dataset.date === date) status.textContent = saved ? type.label + ' stamped for ' + dateLabel + '.' : 'We could not save this stamp. Please try again.';
+      if (!status.dataset.date || status.dataset.date === date) {
+        status.dataset.error = String(!saved);
+        status.textContent = saved ? type.label + ' stamped for ' + dateLabel + '.' : 'We could not save ' + type.label + '.';
+      }
     }
   }
 
@@ -85,7 +102,6 @@ const elements = Object.fromEntries(['monthLabel','calendarGrid','previousMonth'
   CHECKINS.forEach(({key}) => {
     const button = document.querySelector('#checkin-' + key);
     button.addEventListener('click', () => {
-      if (healthCheckins.open && healthCheckins.contains(button)) healthToggle.focus();
       void saveCheckin(key, dateKey(new Date()));
     });
   });
@@ -120,6 +136,7 @@ const elements = Object.fromEntries(['monthLabel','calendarGrid','previousMonth'
         }
         button.addEventListener('click', async () => {
           button.disabled = true;
+          button.setAttribute('aria-busy', 'true');
           await saveCheckin(type.key, date, status);
           if (container.dataset.date === date) renderDayCheckins(date, container, status);
         });
@@ -127,12 +144,7 @@ const elements = Object.fromEntries(['monthLabel','calendarGrid','previousMonth'
       });
     }
     const completions = getCalendarCompletions();
-    CHECKINS.forEach(({key}, index) => {
-      const button = container.children[index];
-      const stamped = completions[key].has(date);
-      button.disabled = stamped || pendingCheckins.has(key + ':' + date) || Boolean(window.CALENDAR_FIREBASE_ONLY && !window.CalendarCloud?.writable);
-      button.setAttribute('aria-pressed', String(stamped));
-    });
+    CHECKINS.forEach(({key}, index) => updateCheckin(container.children[index], key, date, completions));
   }
 
   function albumDays() {
@@ -205,17 +217,8 @@ const elements = Object.fromEntries(['monthLabel','calendarGrid','previousMonth'
     return window.CalendarCloud?.read() || { ...Object.fromEntries(STAMP_TYPES.map(type => [type.key, new Set()])), dailyCounts: {}, kanjiStats: {} };
   }
 
-  function renderCalendarStats() {
-    const completions = getCalendarCompletions();
-    CHECKINS.forEach(({key, label, buttonLabel}) => {
-      const button = document.querySelector('#checkin-' + key);
-      const stamped = completions[key].has(dateKey(new Date()));
-      button.disabled = stamped || Boolean(window.CALENDAR_FIREBASE_ONLY && !window.CalendarCloud?.writable);
-      button.setAttribute('aria-pressed', String(stamped));
-
-    });
-    window.PracticeGacha.update(completions);
-  }
+  const dayFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+  const hourFormat = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 2 });
 
   function refreshCalendar() {
     renderCalendar();
@@ -223,7 +226,7 @@ const elements = Object.fromEntries(['monthLabel','calendarGrid','previousMonth'
 
   function stampRow(type, key, dateLabel, weekly, counts) {
     const focusMinutes = Number.isSafeInteger(counts.pomodoroMinutes) && counts.pomodoroMinutes > 0 ? counts.pomodoroMinutes : 0;
-    const focusHours = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 2 }).format(focusMinutes / 60);
+    const focusHours = hourFormat.format(focusMinutes / 60);
     const tomatoes = Math.floor(focusMinutes / 45);
     const focusLabel = `${tomatoes} tomato${tomatoes === 1 ? '' : 'es'} · ${focusHours} focus hours`;
     const accuracy = counts.katakanaAccuracy;
@@ -234,16 +237,32 @@ const elements = Object.fromEntries(['monthLabel','calendarGrid','previousMonth'
     const stamp = document.createElement(removable ? 'button' : 'span');
     if (removable) {
       stamp.type = 'button';
-      stamp.disabled = !window.CalendarCloud?.writable;
+      const operation = type.key + ':' + key;
+      stamp.disabled = !canStamp() || pendingCheckins.has(operation);
+      stamp.setAttribute('aria-busy', String(pendingCheckins.has(operation)));
       stamp.setAttribute('aria-label', 'Remove ' + type.label + ' stamp for ' + dateLabel);
       stamp.setAttribute('title', 'Remove ' + type.label + ' stamp');
       stamp.addEventListener('click', async () => {
+        if (!canStamp() || pendingCheckins.has(operation)) return;
+        const inJournal = stamp.closest('#journal-dialog');
+        pendingCheckins.add(operation);
         stamp.disabled = true;
-        const saved = await window.CalendarCloud.undoCheckin(type.key, key);
-        document.querySelector('#checkin-status').textContent = saved
+        stamp.setAttribute('aria-busy', 'true');
+        const saved = await window.CalendarCloud.undoCheckin(type.key, key).catch(() => false);
+        pendingCheckins.delete(operation);
+        stamp.disabled = !canStamp();
+        stamp.setAttribute('aria-busy', 'false');
+        const status = inJournal
+          ? document.querySelector('#journal-checkin-status')
+          : document.querySelector('#checkin-status');
+        status.dataset.error = String(!saved);
+        status.textContent = saved
           ? type.label + ' stamp removed for ' + dateLabel + '.'
           : 'Could not remove the stamp. Please try again.';
-        refreshCalendar();
+        if (!saved) {
+          refreshCalendar();
+          window.dispatchEvent(new Event('calendar:cloud-status'));
+        }
       });
     } else stamp.setAttribute('aria-hidden', 'true');
     stamp.className = 'day-stamp stamp-' + type.key;
@@ -275,7 +294,8 @@ const elements = Object.fromEntries(['monthLabel','calendarGrid','previousMonth'
     const month = calendarMonth.getMonth();
     const completions = getCalendarCompletions();
     const weekly = calendarView === 'week';
-    renderCalendarStats();
+    updateToday(completions);
+    window.PracticeGacha.update(completions);
     let start;
     if (weekly) {
       start = new Date(weekDate.getFullYear(), weekDate.getMonth(), weekDate.getDate());
@@ -306,7 +326,7 @@ const elements = Object.fromEntries(['monthLabel','calendarGrid','previousMonth'
       number.className = 'day-number';
       number.textContent = weekly ? cellDate.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) : String(cellDate.getDate());
       cell.appendChild(number);
-      const dateLabel = cellDate.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+      const dateLabel = dayFormat.format(cellDate);
       if (!weekly && cellDate.getMonth() !== month) {
         cell.classList.add('is-outside');
         cell.setAttribute('aria-label', dateLabel);
@@ -316,7 +336,7 @@ const elements = Object.fromEntries(['monthLabel','calendarGrid','previousMonth'
         // Partial successful practice is visible in week view before a full stamp is earned.
         const earned = STAMP_TYPES.filter(type => completions[type.key]?.has(key) || weekly && (counts[type.key] > 0 || type.key === 'katakana' && counts.katakanaAccuracy));
         const focusMinutes = Number.isSafeInteger(counts.pomodoroMinutes) && counts.pomodoroMinutes > 0 ? counts.pomodoroMinutes : 0;
-        const focusHours = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 2 }).format(focusMinutes / 60);
+        const focusHours = hourFormat.format(focusMinutes / 60);
         const tomatoes = Math.floor(focusMinutes / 45);
         const focusLabel = `${tomatoes} tomato${tomatoes === 1 ? '' : 'es'} · ${focusHours} focus hours`;
         const japanese = counts.katakana + counts.listening + counts.kanji;
@@ -376,7 +396,6 @@ const elements = Object.fromEntries(['monthLabel','calendarGrid','previousMonth'
   });
 window.addEventListener('storage', refreshCalendar);
 window.addEventListener('calendar:cloud', refreshCalendar);
-window.addEventListener('calendar:cloud-status', () => CHECKINS.forEach(({key}) => { document.querySelector('#checkin-' + key).disabled = !window.CalendarCloud?.writable || getCalendarCompletions()[key].has(dateKey(new Date())); }));
 window.addEventListener('focus', refreshCalendar);
 window.addEventListener('gacha:calendar', () => document.querySelector('#gacha-collection').scrollIntoView({behavior:'smooth'}));
 window.setInterval(refreshCalendar, 60000);

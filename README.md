@@ -6,7 +6,7 @@ Production: https://maxbye.co/cal/. Publish through `maxbye3/max-game`’s **Dep
 
 ## Firebase is authoritative
 
-The calendar reads `calendar/calendar` in Firebase project `maxbye-b0852`. Confirmed server snapshots replace the displayed stamps, counts and capsules, including changes from another device. Signed-out pages load the calendar read only without diary entries. Only the verified owner can write. Check-ins and capsule collection save automatically with transactions and server confirmation. Offline pages can show the last confirmed data with an offline status, but cannot create device-only successes. Denied writes leave confirmed Firebase data unchanged.
+The calendar reads `calendar/calendar` in Firebase project `maxbye-b0852`. Confirmed server snapshots replace the displayed stamps, counts and capsules, including changes from another device. Signed-out pages load the calendar read only without diary entries. Only the verified owner can write. Check-ins merge individual stamp fields and capsule collection uses transactions. Both wait for server confirmation. Offline pages can show the last confirmed data with an offline status, but cannot create device-only successes. Denied writes leave confirmed Firebase data unchanged.
 
 There is no Upload calendar action. Old browser history remains untouched for recovery, but is never imported over an existing database calendar or treated as the current calendar. `calendar-backup.js` now normalizes and merges capsule rewards; it does not provide an upload UI.
 
