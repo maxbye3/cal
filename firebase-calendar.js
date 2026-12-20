@@ -197,6 +197,12 @@ async function connectDiary(user, token, legacy) {
 async function connect(user) {
   const token = ++generation;
   clearDiary();
+  window.CalendarCardio?.connect(owner(user) && user.uid ? async date => {
+    const snapshot = await getDocFromServer(doc(db, 'privateHealth', user.uid, 'healthDays', date));
+    if (snapshot.metadata.hasPendingWrites) throw new Error('Health report is awaiting confirmation');
+    const report = snapshot.data();
+    return { resting: report?.heart?.restingBpm, vo2: report?.activity?.vo2MaxMlKgMin };
+  } : null);
   unsubscribe?.(); unsubscribe = undefined; unsubscribeTodos?.(); unsubscribeTodos = undefined; todoCounts = {}; todoEvents = []; todoCreatedAt = []; todosLoaded = false; ready = false; data = {}; emit(); renderStatus();
   try {
     unsubscribe = onSnapshot(target, { includeMetadataChanges: true }, snapshot => {

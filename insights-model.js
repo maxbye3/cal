@@ -268,5 +268,22 @@
       return { start, end: until, value, created };
     });
   }
-  return { activities, habitCategories, dateKey, validDate, shift, weekday, build, daySummary, available, days, weeklyHabitBalance, compare, streakLeaderboard, weekdays, todoWeekdays, todoTimes, times, weeks };
+  function cardioDays(readings, end, length) {
+    return Array.from({ length }, (_, index) => {
+      const date = shift(end, index - length + 1);
+      let sum = 0, count = 0;
+      for (let offset = 0; offset < 7; offset++) {
+        const value = readings.get(shift(date, -offset))?.resting;
+        if (!positive(value)) continue;
+        sum += value;
+        count++;
+      }
+      const { resting, vo2 } = readings.get(date) || {};
+      return {
+        date, average: count ? sum / count : null,
+        resting: positive(resting) ? resting : null, vo2: positive(vo2) ? vo2 : null,
+      };
+    });
+  }
+  return { activities, habitCategories, dateKey, validDate, shift, weekday, build, daySummary, available, days, weeklyHabitBalance, compare, streakLeaderboard, weekdays, todoWeekdays, todoTimes, times, weeks, cardioDays };
 });

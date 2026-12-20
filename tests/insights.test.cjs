@@ -4,6 +4,23 @@ const {execFileSync} = require('node:child_process');
 const path = require('node:path');
 const model = require('../insights-model.js');
 const snapshot = (extra = {}) => model.build({ completions: {}, entries: {}, events: [], todosLoaded: true, ...extra });
+test('cardio averages use six calendar days of lookback and preserve sparse estimates', () => {
+  const readings = new Map([
+    ['2026-10-23', { resting: 60 }],
+    ['2026-10-25', { resting: 56, vo2: 43.5 }],
+    ['2026-10-28', { resting: null, vo2: 44 }],
+  ]);
+  const wide = model.cardioDays(readings, '2026-11-02', 12);
+  const narrow = model.cardioDays(readings, '2026-11-02', 9);
+  assert.deepEqual(narrow, wide.slice(3));
+  assert.deepEqual(narrow[0], { date: '2026-10-25', average: 58, resting: 56, vo2: 43.5 });
+  assert.deepEqual(narrow.filter(day => day.vo2 !== null).map(day => day.date), ['2026-10-25', '2026-10-28']);
+  assert.equal(narrow[5].average, 56);
+  assert.deepEqual(narrow.at(-1), { date: '2026-11-02', average: null, resting: null, vo2: null });
+  const restingOnly = model.cardioDays(new Map([['2026-11-02', { resting: 56 }]]), '2026-11-02', 7);
+  assert.ok(restingOnly.every(day => day.vo2 === null));
+  assert.equal(restingOnly.at(-1).average, 56);
+});
 test('periods use complete civil dates, count each activity once, and keep unknown spokes', () => {
   const data = snapshot({completions: {
     exercised: new Set(['2026-12-03','2026-12-04','2026-12-10','2026-12-11','2026-02-31']),
