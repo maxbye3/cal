@@ -58,7 +58,7 @@ window.CalendarCloud = {
   get writable() { return this.canStamp && !busy; },
   read() {
     const dailyCounts = {...data.dailyCounts};
-    for (const [date, count] of Object.entries(todoCounts)) dailyCounts[date] = {...dailyCounts[date], todo: count};
+    for (const [date, counts] of Object.entries(todoCounts)) dailyCounts[date] = {...dailyCounts[date], ...counts};
     return { todo: new Set(Object.keys(todoCounts)), ...Object.fromEntries(categories.map(key => [key,new Set(Object.entries(data.stamps?.[key] || {}).filter(([,earned]) => earned === true).map(([date]) => date))])), dailyCounts, kanjiStats: data.kanjiStats || {} };
   },
   get diaryReady() { return owner(auth.currentUser) && diaryReady; },
@@ -207,28 +207,58 @@ async function connect(user) {
         if (token === generation) { clearDiary(); showError(error); emit(); }
       });
     }, error => { if (token === generation) { ready = false; showError(error); emit(); } });
-    unsubscribeTodos = onSnapshot(doc(db, 'sharedTodos', 'tasks'), { includeMetadataChanges: true }, snapshot => {
+    let archive = new Map(), taskRevision = 0;
+    const taskStatus = document.querySelector('#todo-status');
+    function tasksUnavailable() {
+      todoCounts = {}; todoEvents = []; todoCreatedAt = []; todosLoaded = false;
+      if (taskStatus) taskStatus.textContent = 'Could not load completed tasks. Reconnect to try again.';
+      emit();
+    }
+    unsubscribeTodos = onSnapshot(doc(db, 'sharedTodos', 'tasks'), { includeMetadataChanges: true }, async snapshot => {
       if (token !== generation || snapshot.metadata.hasPendingWrites || snapshot.metadata.fromCache) return;
       todoCounts = {}; todoEvents = []; todoCreatedAt = [];
-      const items = snapshot.data()?.items;
-      todosLoaded = Array.isArray(items);
-      for (const task of Array.isArray(items) ? items : []) {
+      for (const task of tasks) {
         if (typeof task?.createdAt === 'string' && Number.isFinite(Date.parse(task.createdAt))) todoCreatedAt.push(Date.parse(task.createdAt));
         if (task?.done !== true || typeof task.completedAt !== 'string' || !Number.isFinite(Date.parse(task.completedAt))) continue;
+      const revision = ++taskRevision;
+      const { items, archiveMonths } = snapshot.data() || {};
+      if (!Array.isArray(items)) { tasksUnavailable(); return; }
+      const months = Object.entries(archiveMonths || {}).filter(([month]) => /^\d{4}-\d{2}$/.test(month));
+      try {
+        // The active document and archive versions change in the same transaction.
+        const nextArchive = months.length ? new Map(await Promise.all(months.map(async ([month, version]) => {
+          const saved = archive.get(month);
+          if (saved && saved.version === version) return [month, saved];
+          const archived = (await getDocFromServer(doc(db, 'sharedTodos', 'archive-' + month))).data()?.items;
+          if (!Array.isArray(archived)) throw new Error('Invalid task archive');
+          return [month, { version, items: archived }];
+        }))) : new Map();
+        if (token !== generation || revision !== taskRevision) return;
+        archive = nextArchive;
+      } catch {
+        if (token === generation && revision === taskRevision) tasksUnavailable();
+        return;
+      }
+      const activeIds = new Set(items.map(task => task?.id).filter(Boolean));
+      const archived = [...archive.values()].flatMap(month => month.items);
+      const tasks = [...items, ...archived.filter(task => !activeIds.has(task?.id))];
+
         const completed = new Date(task.completedAt);
         const date = `${completed.getFullYear()}-${String(completed.getMonth() + 1).padStart(2, '0')}-${String(completed.getDate()).padStart(2, '0')}`;
-        todoCounts[date] = (todoCounts[date] || 0) + 1;
+        const { difficulty } = task;
+        const points = Number.isInteger(difficulty) && difficulty >= 1 && difficulty <= 5 ? difficulty : 1;
+        const counts = todoCounts[date] ??= { todo: 0, todoPoints: 0 };
+        counts.todo++;
+        counts.todoPoints += points;
         todoEvents.push({ kind: 'todo', completedAt: completed.getTime(), label: typeof task.text === 'string' ? task.text : '' });
       }
-      const status = document.querySelector('#todo-status');
-      if (status) status.textContent = '';
+      todosLoaded = true;
+      if (taskStatus) taskStatus.textContent = '';
       emit();
     }, () => {
       if (token !== generation) return;
-      todoCounts = {}; todoEvents = []; todoCreatedAt = []; todosLoaded = false;
-      const status = document.querySelector('#todo-status');
-      if (status) status.textContent = 'Could not load completed tasks. Reconnect to try again.';
-      emit();
+      taskRevision++;
+      tasksUnavailable();
     });
   } catch (error) { if (token === generation) { ready = false; showError(error); emit(); } }
 }
@@ -245,6 +275,6 @@ link.addEventListener('click', async event => {
     await signInWithPopup(auth, provider);
   } catch (error) { showError(error); }
 });
-onAuthStateChanged(auth, connect, error => { generation++; clearDiary(); ready = false; data = {}; todoCounts = {}; todoEvents = []; todoCreatedAt = []; todosLoaded = false; unsubscribeTodos?.(); unsubscribe?.(); showError(error); emit(); });
+onAuthStateChanged(auth, connect, error => { generation++; clearDiary(); window.CalendarCardio?.connect(null); ready = false; data = {}; todoCounts = {}; todoEvents = []; todoCreatedAt = []; todosLoaded = false; unsubscribeTodos?.(); unsubscribe?.(); showError(error); emit(); });
 window.addEventListener('offline', () => { renderStatus(); emit(); });
 window.addEventListener('online', () => { void connect(auth.currentUser); });

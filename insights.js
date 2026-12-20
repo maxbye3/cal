@@ -58,6 +58,7 @@
     return [category.key, button];
   }));
   const percent = score => score === null ? '—' : `${Math.round(score)}%`;
+  const amount = (value, unit) => `${number(value)} ${unit}${value === 1 ? '' : 's'}`;
   const averageLabel = count => `${count}-week average`;
   const changeText = (current, baseline) => {
     if (current === null || baseline === null) return '—';
@@ -148,15 +149,17 @@
         group.append(element('dt', name), element('dd', value));
         metrics.appendChild(group);
       };
-      metric('Completed days', habit.current?.logged ?? 'Unavailable');
-      metric('Weekly target', habit.goal);
-      if (mode === 'pace') metric('Due so far', habit.due);
+      const unit = habit.dailyTarget ? 'point' : 'day';
+      metric(habit.dailyTarget ? 'Points earned' : 'Completed days', habit.current?.logged ?? 'Unavailable');
+      if (habit.dailyTarget) metric('Daily target', amount(habit.dailyTarget, unit));
+      metric('Weekly target', habit.dailyTarget ? amount(habit.goal, unit) : habit.goal);
+      if (mode === 'pace') metric('Due so far', habit.dailyTarget ? amount(habit.due, unit) : habit.due);
       metric('Score', habit.denominator ? percent(habit.current?.score ?? null) : 'Nothing due yet');
-      metric('Bonus days', habit.current?.bonus ?? '—');
+      metric(habit.dailyTarget ? 'Bonus points' : 'Bonus days', habit.current?.bonus ?? '—');
       for (const { key } of series.slice(1)) {
         const record = habit[key];
         const value = record ? [
-          `${number(record.logged)} days`,
+          amount(record.logged, unit),
           record.score === null ? 'Nothing due yet' : percent(record.score),
           ...(record.bonus ? [`${number(record.bonus)} bonus`] : []),
         ].join(' · ') : '—';
@@ -188,13 +191,14 @@
       const baseline = key === 'average' ? `your usual ${weekday}` : `last ${weekday}`;
       const direction = change < 0 ? 'below' : 'above';
       const past = key === 'average' ? 'usually' : 'last week';
-      const logged = `${habit.current.logged} ${habit.current.logged === 1 ? 'day' : 'days'}`;
-      return `${category.label} is ${Math.abs(change)} percentage points ${direction} ${baseline}, with ${habit.label} logged on ${logged} (${habit.denominator} due) versus ${number(habit[key].logged)} days ${past}.`;
+      const unit = habit.dailyTarget ? 'point' : 'day';
+      const logged = amount(habit.current.logged, unit), previous = amount(habit[key].logged, unit);
+      return `${category.label} is ${Math.abs(change)} percentage points ${direction} ${baseline}. ${habit.label} logged ${logged} (${habit.denominator} due) versus ${previous} ${past}.`;
     }
-    const tracked = habits.filter(habit => habit.current);
-    const completed = tracked.reduce((sum, habit) => sum + Math.min(habit.current.logged, habit.goal), 0);
-    const goal = tracked.reduce((sum, habit) => sum + habit.goal, 0);
-    return `You’ve logged ${completed} of ${goal} weekly target days across ${tracked.length} habits.`;
+    const scores = habits.map(habit => habit.current?.score).filter(Number.isFinite);
+    if (!scores.length) return '';
+    const average = scores.reduce((sum, score) => sum + score, 0) / scores.length;
+    return `${percent(average)} average score across ${scores.length} habits.`;
   }
   function renderBalance() {
     if (!data) return;

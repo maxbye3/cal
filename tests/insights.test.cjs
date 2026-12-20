@@ -221,3 +221,22 @@ test('unavailable task and diary records do not count as missed days', () => {
   assert.equal(habitAt(ready, weekDates[2], 'journal').current.logged, 1);
   assert.equal(categoryAt(ready, weekDates[2], 'mental').previous, null);
 });
+
+test('the Tasks score credits up to ten difficulty points per day in both chart modes', () => {
+  const [monday, tuesday, wednesday] = weekDates;
+  const previous = model.shift(monday, -7);
+  const data = snapshot({ completions: { pomodoro: [previous], dailyCounts: {
+    [previous]: { todo: 1, todoPoints: 5 },
+    [monday]: { todo: 2, todoPoints: 10 },
+    [tuesday]: { todo: 4, todoPoints: 15 },
+    [wednesday]: { todo: 4 },
+  } } });
+  const tasks = (date, mode) => habitAt(data, date, 'todo', mode);
+  assert.deepEqual(tasks(monday).current, { logged: 10, score: 100, bonus: 0 });
+  assert.equal(tasks(monday).previous.score, 50);
+  assert.deepEqual(tasks(tuesday).current, { logged: 25, score: 100, bonus: 5 });
+  assert.deepEqual(tasks(wednesday).current, { logged: 29, score: 80, bonus: 5 });
+  assert.equal(tasks(wednesday, 'weekly').goal, 70);
+  assert.equal(tasks(wednesday, 'weekly').current.score, 100 * 24 / 70);
+  assert.deepEqual(model.todoWeekdays(data, wednesday, 7).slice(0, 3).map(day => day.completed), [2, 4, 4]);
+});

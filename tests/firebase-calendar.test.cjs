@@ -4,14 +4,15 @@ const owner={uid:'max',email:'maxbye@gmail.com',emailVerified:true};
 const settle=async()=>{for(let i=0;i<8;i++)await new Promise(r=>setImmediate(r));};
 function setup(initial={}, privateEntries={}){
  let diaryData={journalEntries:structuredClone(privateEntries)},data=structuredClone(initial),authCallback,snapshotCallback,todoCallback,deny=false,writes=0;
+ const archives=new Map(), archiveReads=[];
  const auth={currentUser:null},events={};const link={addEventListener(_,fn){this.click=fn;}},status={textContent:''};
  function merge(a,b){for(const [k,v]of Object.entries(b)){if(v&&typeof v==='object'&&!Array.isArray(v))a[k]=merge(a[k]&&typeof a[k]==='object'?a[k]:{},v);else a[k]=v;}return a;}
  const snapshot=(ref)=>({data:()=>structuredClone(ref?.[1]==='diary'?diaryData:data),exists:()=>true,metadata:{fromCache:false,hasPendingWrites:false}});
  const ctx={requestAnimationFrame:setImmediate,cancelAnimationFrame:clearImmediate,console,Date,JSON,Set,Object,Promise,Error,Event:class{constructor(type){this.type=type;}},navigator:{onLine:true},
  document:{querySelectorAll:()=>[],querySelector:s=>s==='.go-learn'?null:s==='#owner-login'?link:status},localStorage:{getItem:()=>'{"doNotImport":true}',setItem(){throw Error('Must not write local history');}},
- initializeApp:()=>({}),getAuth:()=>auth,getFirestore:()=>({}),doc:(_,...parts)=>{assert.ok(JSON.stringify(parts)==='["calendar","calendar"]'||JSON.stringify(parts)==='["sharedTodos","tasks"]'||JSON.stringify(parts)==='["calendar","diary"]');return parts;},
+ initializeApp:()=>({}),getAuth:()=>auth,getFirestore:()=>({}),doc:(_,...parts)=>{assert.ok(JSON.stringify(parts)==='["calendar","calendar"]'||parts[0]==='sharedTodos'&&(parts[1]==='tasks'||/^archive-\d{4}-\d{2}$/.test(parts[1]))||JSON.stringify(parts)==='["calendar","diary"]');return parts;},
  GoogleAuthProvider:class{setCustomParameters(){}},signInWithPopup:async()=>{},signOut:async()=>{auth.currentUser=null;await authCallback(null);},onAuthStateChanged:(_,fn)=>authCallback=fn,
- serverTimestamp:()=> 'now',deleteField:()=>undefined,getDocFromServer:async ref=>{if(deny || ref[1]==='diary' && auth.currentUser!==owner)throw {code:'permission-denied'};return snapshot(ref);},
+ serverTimestamp:()=> 'now',deleteField:()=>undefined,getDocFromServer:async ref=>{if(deny || ref[1]==='diary' && auth.currentUser!==owner)throw {code:'permission-denied'};if(ref[0]==='sharedTodos'){archiveReads.push(ref[1]);return {data:()=>archives.get(ref[1])};}return snapshot(ref);},
  onSnapshot:(ref,opts,fn)=>{if(ref[0]==='sharedTodos'){todoCallback=fn;return ()=>todoCallback=null;}queueMicrotask(()=>fn(snapshot(ref)));if(ref[1]==='diary')return ()=>{};snapshotCallback=fn;return ()=>snapshotCallback=null;},
  setDoc:async(ref,patch,options)=>{
    assert.equal(options.merge,true);
@@ -23,7 +24,7 @@ function setup(initial={}, privateEntries={}){
  addEventListener:(type,fn)=>{events[type]=fn;},dispatchEvent(){},
  };
  ctx.window=ctx;vm.createContext(ctx);for(const file of ['weekly-checkins.js','calendar-backup.js'])vm.runInContext(fs.readFileSync(path.join(root,file),'utf8'),ctx);vm.runInContext(fs.readFileSync(path.join(root,'firebase-calendar.js'),'utf8').replace(/^import .*;\n/gm,''),ctx);
- return {ctx,link,status,get data(){return data;},get diaryData(){return diaryData;},get writes(){return writes;},async signin(user=owner){auth.currentUser=user;await authCallback(user);await settle();},deny(value){deny=value;},publish(value,metadata={fromCache:false,hasPendingWrites:false}){data=value;snapshotCallback?.({...snapshot(),metadata});},async click(){await link.click({preventDefault(){}});},events,publishTasks(items,metadata={fromCache:false,hasPendingWrites:false}){todoCallback?.({data:()=>({items}),metadata});}};
+ return {ctx,link,status,get data(){return data;},get diaryData(){return diaryData;},get writes(){return writes;},async signin(user=owner){auth.currentUser=user;await authCallback(user);await settle();},deny(value){deny=value;},publish(value,metadata={fromCache:false,hasPendingWrites:false}){data=value;snapshotCallback?.({...snapshot(),metadata});},async click(){await link.click({preventDefault(){}});},events,archives,archiveReads,publishTasks(items,metadata={fromCache:false,hasPendingWrites:false},archiveMonths){return todoCallback?.({data:()=>({items,archiveMonths}),metadata});}};
 }
 test('signed-out calendar loads read only, owner can write, sign-out preserves server history',async()=>{
  const app=setup({stamps:{katakana:{'2026-12-03':true}},dailyCounts:{'2026-12-03':{katakana:10}}});
@@ -226,4 +227,29 @@ for (const category of ['ramen', 'journalCompilation']) test(category + ' checks
   assert.equal(await app.ctx.CalendarCloud.undoCheckin(category, '2026-12-07'), true);
   assert.equal(await app.ctx.CalendarCloud.checkin(category, '2026-12-13'), true);
   assert.deepEqual([...app.ctx.CalendarCloud.read()[category]], ['2026-12-06', '2026-12-13']);
+});
+
+test('difficulty earns points while archive moves and restores preserve task counts', async () => {
+ const app = setup(); await app.signin();
+ const date = '2026-12-08', completedAt = date + 'T12:00:00';
+ const rated = { id: 'rated', done: true, completedAt, difficulty: 5 };
+ const unrated = { id: 'unrated', done: true, completedAt };
+ const invalid = { id: 'invalid', done: true, completedAt, difficulty: 6 };
+ const unfinished = { id: 'unfinished', done: false, completedAt, difficulty: 5 };
+ const counts = () => app.ctx.CalendarCloud.read().dailyCounts[date];
+ await app.publishTasks([rated, unrated, invalid, unfinished]);
+ assert.equal(counts().todo, 3);
+ assert.equal(counts().todoPoints, 7);
+ app.archives.set('archive-2026-12', { items: [rated] });
+ await app.publishTasks([unrated, invalid, unfinished], undefined, { '2026-12': 1 });
+ assert.equal(counts().todo, 3);
+ assert.equal(counts().todoPoints, 7);
+ await app.publishTasks([unrated], undefined, { '2026-12': 1 });
+ assert.equal(counts().todoPoints, 6);
+ assert.deepEqual(app.archiveReads, ['archive-2026-12']);
+ app.archives.set('archive-2026-12', { items: [] });
+ await app.publishTasks([unrated, { ...rated, done: false }], undefined, { '2026-12': 2 });
+ assert.equal(counts().todo, 1);
+ assert.equal(counts().todoPoints, 1);
+ assert.equal(app.writes, 0);
 });

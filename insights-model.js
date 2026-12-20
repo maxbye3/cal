@@ -33,6 +33,7 @@
     listening: 'N5 listening',
     kanji: 'Kanji',
   };
+  const taskDailyGoal = 10;
   const habitCategories = [
     { key: 'physical', label: 'Physical', icon: 'dumbbell', habits: [
       { key: 'exercise', label: 'Exercise', sources: ['exercised'], goal: 3, pace: 'exercise' },
@@ -49,7 +50,7 @@
       { key: 'geography', label: 'Geography', sources: ['countries'], goal: 7 },
     ] },
     { key: 'productivity', label: 'Productivity', icon: 'checklist', habits: [
-      { key: 'todo', label: 'Tasks', sources: ['todo'], goal: 7, readiness: 'todosLoaded' },
+      { key: 'todo', label: 'Tasks', sources: ['todo'], goal: 7 * taskDailyGoal, dailyTarget: taskDailyGoal, readiness: 'todosLoaded' },
       { key: 'pomodoro', label: 'Pomodoro', sources: ['pomodoro'], goal: 5, pace: 'pomodoro' },
     ] },
   ];
@@ -70,7 +71,7 @@
     const rows = new Map(), known = new Set(), events = [];
     const completions = input.completions || {}, counts = completions.dailyCounts || {};
     const row = date => {
-      if (!rows.has(date)) rows.set(date, { date, active: new Set(), tasks: null, focusMinutes: null, events: [] });
+      if (!rows.has(date)) rows.set(date, { date, active: new Set(), tasks: null, taskPoints: null, focusMinutes: null, events: [] });
       return rows.get(date);
     };
     const add = (key, date) => { if (validDate(date)) { row(date).active.add(key); known.add(key); } };
@@ -86,7 +87,10 @@
         row(date).focusMinutes = value.pomodoroMinutes;
         if (value.pomodoroMinutes > 0) add('pomodoro', date);
       }
-      if (input.todosLoaded && Number.isSafeInteger(value.todo) && value.todo >= 0) row(date).tasks = value.todo;
+      if (input.todosLoaded && Number.isSafeInteger(value.todo) && value.todo >= 0) {
+        row(date).tasks = value.todo;
+        row(date).taskPoints = Number.isSafeInteger(value.todoPoints) && value.todoPoints >= value.todo ? value.todoPoints : value.todo;
+      }
     }
     for (const [date, value] of Object.entries(completions.kanjiStats || {})) if (positive(value?.answered) || positive(value?.attempted)) add('kanji', date);
     for (const [date, value] of Object.entries(input.entries || {})) if (typeof value === 'string' && value.trim()) add('journal', date);
@@ -123,7 +127,7 @@
   function days(data, end, length) {
     return Array.from({ length }, (_, i) => {
       const date = shift(end, i - length + 1);
-      return data.rows.get(date) || { date, active: new Set(), tasks: null, focusMinutes: null, events: [] };
+      return data.rows.get(date) || { date, active: new Set(), tasks: null, taskPoints: null, focusMinutes: null, events: [] };
     });
   }
   const mean = values => values.reduce((sum, value) => sum + value, 0) / values.length;
@@ -137,7 +141,8 @@
     }));
     const categories = habitCategories.map(category => {
       const habits = category.habits.map(habit => {
-        const due = schedules[habit.pace || 'daily'][day];
+        const { dailyTarget } = habit;
+        const due = (dailyTarget || 1) * schedules[habit.pace || 'daily'][day];
         const denominator = mode === 'pace' ? due : habit.goal;
         const ready = !habit.readiness || data[habit.readiness];
         // A dated record establishes coverage. Blank dates after that count as missed days.
@@ -149,6 +154,16 @@
         }
         const scores = periods.map((period, week) => {
           if (!ready || (week > 0 && (!first || first > period.start))) return null;
+          if (dailyTarget) {
+            const pointsByDay = period.rows.map(row => row.taskPoints ?? Number(completed(row, habit)));
+            const logged = pointsByDay.reduce((sum, points) => sum + points, 0);
+            const credited = pointsByDay.reduce((sum, points) => sum + Math.min(points, dailyTarget), 0);
+            return {
+              logged,
+              score: denominator ? Math.min(100 * credited / denominator, 100) : null,
+              bonus: logged - credited,
+            };
+          }
           const logged = period.rows.filter(row => completed(row, habit)).length;
           return {
             logged,
