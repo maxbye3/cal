@@ -216,10 +216,6 @@ async function connect(user) {
     }
     unsubscribeTodos = onSnapshot(doc(db, 'sharedTodos', 'tasks'), { includeMetadataChanges: true }, async snapshot => {
       if (token !== generation || snapshot.metadata.hasPendingWrites || snapshot.metadata.fromCache) return;
-      todoCounts = {}; todoEvents = []; todoCreatedAt = [];
-      for (const task of tasks) {
-        if (typeof task?.createdAt === 'string' && Number.isFinite(Date.parse(task.createdAt))) todoCreatedAt.push(Date.parse(task.createdAt));
-        if (task?.done !== true || typeof task.completedAt !== 'string' || !Number.isFinite(Date.parse(task.completedAt))) continue;
       const revision = ++taskRevision;
       const { items, archiveMonths } = snapshot.data() || {};
       if (!Array.isArray(items)) { tasksUnavailable(); return; }
@@ -243,6 +239,10 @@ async function connect(user) {
       const archived = [...archive.values()].flatMap(month => month.items);
       const tasks = [...items, ...archived.filter(task => !activeIds.has(task?.id))];
 
+      todoCounts = {}; todoEvents = []; todoCreatedAt = [];
+      for (const task of tasks) {
+        if (typeof task?.createdAt === 'string' && Number.isFinite(Date.parse(task.createdAt))) todoCreatedAt.push(Date.parse(task.createdAt));
+        if (task?.done !== true || typeof task.completedAt !== 'string' || !Number.isFinite(Date.parse(task.completedAt))) continue;
         const completed = new Date(task.completedAt);
         const date = `${completed.getFullYear()}-${String(completed.getMonth() + 1).padStart(2, '0')}-${String(completed.getDate()).padStart(2, '0')}`;
         const { difficulty } = task;
