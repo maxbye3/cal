@@ -4,7 +4,7 @@
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js">
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js">
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js">
-<link rel="icon" href="assets/dumbbell.svg"><link rel="stylesheet" href="katakana.css"><link rel="stylesheet" href="app-ui.css"><link rel="stylesheet" href="calendar.css?v=weekly-checkins-1"><link rel="stylesheet" href="insights.css?v=cardio-1"></head><body class="firebase-loading"><main class="app-shell"><div class="calendar-tools"><div class="checkin-buttons" aria-label="Check-ins">
+<link rel="icon" href="assets/dumbbell.svg"><link rel="stylesheet" href="katakana.css"><link rel="stylesheet" href="app-ui.css"><link rel="stylesheet" href="calendar.css?v=weekly-checkins-1"><link rel="stylesheet" href="insights.css?v=cardio-2"></head><body class="firebase-loading"><main class="app-shell"><div class="calendar-tools"><div class="checkin-buttons" aria-label="Check-ins">
 <button disabled id="checkin-aiInvestment" type="button" aria-label="AI investment" title="AI investment" aria-pressed="false"><span aria-hidden="true">🤖</span></button>
 <button disabled id="checkin-quietMoment" type="button" aria-label="Quiet moment" title="Quiet moment" aria-pressed="false"><img src="assets/meditating-buddha.svg" alt="" width="32" height="32"></button>
 <button disabled id="checkin-exercised" type="button" aria-label="Exercised" title="Exercised" aria-pressed="false"><img src="assets/dumbbell.svg" alt="" width="32" height="32"></button>
@@ -100,8 +100,9 @@
   <section id="cardio-fitness" class="insights-card" aria-label="Cardio fitness" hidden>
     <div class="cardio-range">
       <label for="cardio-range">Time range</label>
-      <input id="cardio-range" type="range" min="7" max="365" value="90">
-      <output id="cardio-range-days" for="cardio-range">90 days</output>
+      <input id="cardio-range" type="range" min="1" max="1" value="1">
+      <output id="cardio-range-days" for="cardio-range"></output>
+      <button id="cardio-auto" type="button" aria-pressed="true">Auto</button>
     </div>
     <p id="cardio-status" class="insights-meta" role="status" hidden></p>
     <div id="cardio-plots" role="group" aria-label="Daily Fitbit readings" tabindex="0" hidden>
@@ -228,4 +229,4 @@
         <button id="celebration-view" class="primary-button" type="button">See it in Calendar ↗</button>
       </div>
     </div>
-<script>window.CALENDAR_FIREBASE_ONLY = true;</script><script src="practice-ui.js"></script><script src="sushi-rolls.js"></script><script src="gacha.js?v=weekly-checkins-1"></script><script src="journal.js?v=stamps-2"></script><script src="weekly-checkins.js"></script><script src="calendar.js?v=weekly-checkins-1"></script><script src="calendar-backup.js?v=weekly-checkins-1"></script><script src="insights-model.js?v=cardio-1"></script><script src="insights.js?v=task-points-1"></script><script src="cardio-fitness.js"></script><script type="module" src="firebase-calendar.js?v=cardio-1"></script></body></html>
+<script>window.CALENDAR_FIREBASE_ONLY = true;</script><script src="practice-ui.js"></script><script src="sushi-rolls.js"></script><script src="gacha.js?v=weekly-checkins-1"></script><script src="journal.js?v=stamps-2"></script><script src="weekly-checkins.js"></script><script src="calendar.js?v=weekly-checkins-1"></script><script src="calendar-backup.js?v=weekly-checkins-1"></script><script src="insights-model.js?v=cardio-1"></script><script src="insights.js?v=task-points-1"></script><script src="cardio-fitness.js?v=cardio-2"></script><script type="module" src="firebase-calendar.js?v=cardio-1"></script></body></html>

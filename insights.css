@@ -199,7 +199,7 @@
 #cardio-fitness [hidden] { display: none; }
 .cardio-range {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 10px;
   margin-bottom: 18px;
@@ -213,6 +213,19 @@
   accent-color: var(--teal-dark);
 }
 .cardio-range output { min-width: 8ch; text-align: right; font-size: 12px; }
+#cardio-auto {
+  min-height: 36px;
+  padding: 4px 9px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: white;
+  color: var(--teal-dark);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+#cardio-auto[aria-pressed="true"] { background: var(--teal-dark); color: white; }
 .cardio-metric {
   display: flex;
   flex-wrap: wrap;

@@ -16,6 +16,7 @@
   const atNoon = date => new Date(date + 'T12:00:00');
   const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
   const hasValue = value => Number.isFinite(value) && value > 0;
+  const firstWearDate = '2026-12-19';
   const left = 42, right = 16, top = 9, bottom = 118;
   let session, rows = [], selected = -1, width = 0, guides = [], pinned = false;
 
@@ -40,7 +41,7 @@
     return { ticks, y: value => bottom - (value - start) / (end - start) * (bottom - top) };
   }
 
-  const x = index => left + index / (rows.length - 1) * (width - left - right);
+  const x = index => left + (rows.length === 1 ? 0.5 : index / (rows.length - 1)) * (width - left - right);
 
   function drawPanel(panel, key) {
     const withDates = key === 'vo2';
@@ -75,10 +76,10 @@
       svg(panel, 'path', { d: path, class: 'cardio-average' });
     }
     if (withDates) {
-      const ticks = Math.min(7, Math.max(2, Math.floor((width - left - right) / 68) + 1));
+      const ticks = Math.min(rows.length, 7, Math.max(2, Math.floor((width - left - right) / 68) + 1));
       for (let i = 0; i < ticks; i++) {
-        const index = Math.round(i * (rows.length - 1) / (ticks - 1));
-        const anchor = i === 0 ? 'start' : i === ticks - 1 ? 'end' : 'middle';
+        const index = ticks === 1 ? 0 : Math.round(i * (rows.length - 1) / (ticks - 1));
+        const anchor = ticks === 1 ? 'middle' : i === 0 ? 'start' : i === ticks - 1 ? 'end' : 'middle';
         svg(panel, 'text', { x: x(index), y: 137, 'text-anchor': anchor }, shortDate.format(atNoon(rows[index].date)));
       }
     }
@@ -159,7 +160,7 @@
   });
   new ResizeObserver(() => { if (Math.round(plots.clientWidth) !== width) draw(); }).observe(plots);
 
-  const latest = (state, key) => state.dates.find(date => hasValue(state.readings.get(date)?.[key]));
+  const latest = (state, key) => state.dates.find(date => date >= firstWearDate && hasValue(state.readings.get(date)?.[key]));
   const requiredDays = () => Number(range.value) + 6;
 
   function refresh(state) {
@@ -218,14 +219,21 @@
     }
   }
 
-  range.addEventListener('input', () => {
-    $('range-days').value = `${range.value} days`;
-    range.setAttribute('aria-valuetext', `${range.value} days`);
+  function updateRange() {
+    const automatic = range.value === range.max;
+    const duration = `${range.value} ${range.value === '1' ? 'day' : 'days'}`;
+    $('range-days').value = duration;
+    $('auto').setAttribute('aria-pressed', String(automatic));
+    range.setAttribute('aria-valuetext', automatic ? `Auto, ${duration}` : duration);
     if (!session) return;
-    refresh(session);
-    void load(session);
+    if (session.loading) refresh(session);
+    else void load(session);
+  }
+  range.addEventListener('input', updateRange);
+  $('auto').addEventListener('click', () => {
+    range.value = range.max;
+    updateRange();
   });
-  range.setAttribute('aria-valuetext', '90 days');
 
   window.CalendarCardio = {
     connect(read) {
@@ -246,9 +254,17 @@
       if (!read) return;
       const [day, month, year] = londonDate.format(new Date()).split('/');
       const end = `${year}-${month}-${day}`;
-      const dates = Array.from({ length: Number(range.max) + 6 }, (_, index) => model.shift(end, -index));
+      if (end < firstWearDate) {
+        card.hidden = true;
+        return;
+      }
+      const wearDays = (Date.parse(end) - Date.parse(firstWearDate)) / 86400000 + 1;
+      range.max = wearDays;
+      range.value = range.max;
+      range.disabled = wearDays === 1;
+      const dates = Array.from({ length: wearDays + 6 }, (_, index) => model.shift(end, -index));
       session = { read, dates, readings: new Map() };
-      void load(session);
+      updateRange();
     },
   };
 })();
