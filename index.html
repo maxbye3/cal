@@ -4,7 +4,7 @@
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js">
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js">
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js">
-<link rel="icon" href="assets/dumbbell.svg"><link rel="stylesheet" href="katakana.css"><link rel="stylesheet" href="app-ui.css"><link rel="stylesheet" href="calendar.css?v=weekly-checkins-1"><link rel="stylesheet" href="insights.css?v=cardio-2"></head><body class="firebase-loading"><main class="app-shell"><div class="calendar-tools"><div class="checkin-buttons" aria-label="Check-ins">
+<link rel="icon" href="assets/dumbbell.svg"><link rel="stylesheet" href="katakana.css"><link rel="stylesheet" href="app-ui.css"><link rel="stylesheet" href="calendar.css?v=weekly-checkins-1"><link rel="stylesheet" href="insights.css?v=shared-range-1"></head><body class="firebase-loading"><main class="app-shell"><div class="calendar-tools"><div class="checkin-buttons" aria-label="Check-ins">
 <button disabled id="checkin-aiInvestment" type="button" aria-label="AI investment" title="AI investment" aria-pressed="false"><span aria-hidden="true">🤖</span></button>
 <button disabled id="checkin-quietMoment" type="button" aria-label="Quiet moment" title="Quiet moment" aria-pressed="false"><img src="assets/meditating-buddha.svg" alt="" width="32" height="32"></button>
 <button disabled id="checkin-exercised" type="button" aria-label="Exercised" title="Exercised" aria-pressed="false"><img src="assets/dumbbell.svg" alt="" width="32" height="32"></button>
@@ -71,23 +71,28 @@
 </section>
 
 <section id="calendar-insights" aria-labelledby="insights-title" hidden>
-  <div class="insights-heading"><h2 id="insights-title">Insights</h2><div class="insights-filters"><label for="insights-period">Period</label><select id="insights-period"><option value="7">7 days</option><option value="28" selected>28 days</option></select><label for="insights-through">Through</label><input type="date" id="insights-through"></div></div>
+  <h2 id="insights-title">Insights</h2>
+  <div class="insights-range-control">
+    <label for="insights-period">Time range</label>
+    <input type="range" id="insights-period" min="3" max="365" value="7" aria-valuetext="7 days">
+    <output id="insights-period-days" for="insights-period" aria-live="off">7 days</output>
+  </div>
   <p id="insights-range" class="insights-meta"></p>
   <section class="insights-card insights-balance" aria-labelledby="insights-spider-title">
     <header class="insights-balance-heading">
       <div>
-        <h3 id="insights-spider-title">Weekly habit balance</h3>
+        <h3 id="insights-spider-title">Habit balance</h3>
         <p id="insights-balance-range" class="insights-meta"></p>
       </div>
       <fieldset class="insights-balance-mode" aria-label="Scoring mode">
         <label><input type="radio" name="insights-balance-mode" value="pace" checked><span>On pace</span></label>
-        <label><input type="radio" name="insights-balance-mode" value="weekly"><span>Weekly completion</span></label>
+        <label><input type="radio" name="insights-balance-mode" value="weekly"><span>Period target</span></label>
       </fieldset>
     </header>
     <div class="insights-legend insights-balance-legend">
-      <span><i class="current" aria-hidden="true"></i>This week</span>
-      <label><input id="insights-balance-previous" type="checkbox"><i class="previous" aria-hidden="true"></i>Previous week</label>
-      <label><input id="insights-balance-average" type="checkbox" checked><i class="average" aria-hidden="true"></i><span id="insights-balance-average-label">12-week average</span></label>
+      <span><i class="current" aria-hidden="true"></i>Selected period</span>
+      <label><input id="insights-balance-previous" type="checkbox"><i class="previous" aria-hidden="true"></i>Prior comparable period</label>
+      <label><input id="insights-balance-average" type="checkbox" checked><i class="average" aria-hidden="true"></i><span id="insights-balance-average-label">Historical average</span></label>
     </div>
     <div class="insights-spider-layout" id="insights-balance-chart">
       <svg id="insights-spider" viewBox="0 0 256 256" aria-hidden="true"></svg>
@@ -98,12 +103,6 @@
     <p id="insights-balance-summary" class="insights-result" role="status"></p>
   </section>
   <section id="cardio-fitness" class="insights-card" aria-label="Cardio fitness" hidden>
-    <div class="cardio-range">
-      <label for="cardio-range">Time range</label>
-      <input id="cardio-range" type="range" min="1" max="1" value="1">
-      <output id="cardio-range-days" for="cardio-range"></output>
-      <button id="cardio-auto" type="button" aria-pressed="true">Auto</button>
-    </div>
     <p id="cardio-status" class="insights-meta" role="status" hidden></p>
     <div id="cardio-plots" role="group" aria-label="Daily Fitbit readings" tabindex="0" hidden>
       <div class="cardio-metric">
@@ -229,4 +228,4 @@
         <button id="celebration-view" class="primary-button" type="button">See it in Calendar ↗</button>
       </div>
     </div>
-<script>window.CALENDAR_FIREBASE_ONLY = true;</script><script src="practice-ui.js"></script><script src="sushi-rolls.js"></script><script src="gacha.js?v=weekly-checkins-1"></script><script src="journal.js?v=stamps-2"></script><script src="weekly-checkins.js"></script><script src="calendar.js?v=weekly-checkins-1"></script><script src="calendar-backup.js?v=weekly-checkins-1"></script><script src="insights-model.js?v=cardio-1"></script><script src="insights.js?v=task-points-1"></script><script src="cardio-fitness.js?v=cardio-2"></script><script type="module" src="firebase-calendar.js?v=cardio-1"></script></body></html>
+<script>window.CALENDAR_FIREBASE_ONLY = true;</script><script src="practice-ui.js"></script><script src="sushi-rolls.js"></script><script src="gacha.js?v=weekly-checkins-1"></script><script src="journal.js?v=stamps-2"></script><script src="weekly-checkins.js"></script><script src="calendar.js?v=weekly-checkins-1"></script><script src="calendar-backup.js?v=weekly-checkins-1"></script><script src="insights-model.js?v=shared-range-1"></script><script src="insights.js?v=shared-range-1"></script><script src="cardio-fitness.js?v=shared-range-1"></script><script type="module" src="firebase-calendar.js?v=cardio-1"></script></body></html>

@@ -133,17 +133,38 @@
   const mean = values => values.reduce((sum, value) => sum + value, 0) / values.length;
   function weeklyHabitBalance(data, end, mode = 'pace', schedules = paceSchedules) {
     const day = weekday(end), start = shift(end, -day);
+    const categories = scoreHabitBalance(data, end, day + 1, 7, 7, mode, schedules);
+    return { start, end: shift(start, 6), day, categories };
+  }
+  function habitBalance(data, end, length, mode = 'pace') {
+    // Use non-overlapping comparison windows with the same mix of weekdays.
+    const stride = 7 * Math.ceil(length / 7);
+    return { categories: scoreHabitBalance(data, end, length, stride, length, mode, paceSchedules), stride };
+  }
+  function scoreHabitBalance(data, end, length, stride, goalDays, mode, schedules) {
     const completed = (row, habit) => habit.sources.some(key => row.active.has(key)
       || row.events.some(event => event.kind === key));
-    const periods = Array.from({ length: 13 }, (_, week) => ({
-      start: shift(start, -7 * week),
-      rows: days(data, shift(end, -7 * week), day + 1),
-    }));
-    const categories = habitCategories.map(category => {
+    const periods = Array.from({ length: 13 }, (_, index) => {
+      const until = shift(end, -stride * index);
+      return { start: shift(until, 1 - length), end: until };
+    });
+    const oldest = [...data.rows.keys(), ...data.taskCreations].reduce((first, date) => date < first ? date : first, end);
+    for (const [index, period] of periods.entries()) {
+      period.rows = index === 0 || period.start >= oldest ? days(data, period.end, length) : [];
+    }
+    const startingWeekday = weekday(periods[0].start);
+    return habitCategories.map(category => {
       const habits = category.habits.map(habit => {
         const { dailyTarget } = habit;
-        const due = (dailyTarget || 1) * schedules[habit.pace || 'daily'][day];
-        const denominator = mode === 'pace' ? due : habit.goal;
+        const milestones = schedules[habit.pace || 'daily'];
+        let due = Math.floor(length / 7) * milestones[6];
+        for (let i = 0; i < length % 7; i++) {
+          const day = (startingWeekday + i) % 7;
+          due += milestones[day] - (milestones[day - 1] ?? 0);
+        }
+        due *= dailyTarget || 1;
+        const goal = habit.goal * goalDays / 7;
+        const denominator = mode === 'pace' ? due : goal;
         const ready = !habit.readiness || data[habit.readiness];
         // A dated record establishes coverage. Blank dates after that count as missed days.
         let first = null;
@@ -168,10 +189,10 @@
           return {
             logged,
             score: denominator ? 100 * Math.min(logged / denominator, 1) : null,
-            bonus: Math.max(0, logged - habit.goal),
+            bonus: Math.max(0, logged - Math.ceil(goal)),
           };
         });
-        return { ...habit, due, denominator, scores };
+        return { ...habit, goal, due, denominator, scores };
       });
       const eligible = habits.filter(habit => habit.denominator > 0);
       const scores = periods.map((_, week) => {
@@ -200,7 +221,6 @@
         }),
       };
     });
-    return { start, end: shift(start, 6), day, categories };
   }
   function compare(data, end, length) {
     const recent = days(data, end, length), previous = days(data, shift(end, -length), length);
@@ -252,11 +272,19 @@
     for (const event of data.events) if (event.date >= start && event.date <= end && (kind === 'all' || kind === event.kind)) cells[weekday(event.date)][Math.floor(event.hour / 6)]++;
     return cells;
   }
-  function weeks(data, kind, end) {
-    const sunday = shift(end, -(weekday(end) + 1) % 7);
+  function weeks(data, kind, end, length) {
+    if (length === undefined) {
+      end = shift(end, -(weekday(end) + 1) % 7);
+      length = 56;
+    }
     const first = [...data.rows.keys(), ...(kind === 'todo' ? data.taskCreations : [])].sort()[0];
-    return Array.from({ length: 8 }, (_, i) => {
-      const until = shift(sunday, (i - 7) * 7), start = shift(until, -6), records = days(data, until, 7);
+    const rangeStart = shift(end, 1 - length);
+    const calendarStart = shift(rangeStart, -weekday(rangeStart));
+    return Array.from({ length: Math.ceil((length + weekday(rangeStart)) / 7) }, (_, i) => {
+      const monday = shift(calendarStart, i * 7), sunday = shift(monday, 6);
+      const start = monday < rangeStart ? rangeStart : monday;
+      const until = sunday > end ? end : sunday;
+      const records = days(data, until, 7).filter(row => row.date >= start);
       let value = null;
       if (first && until >= first) {
         if (kind === 'todo' && data.todosLoaded) value = records.reduce((sum, r) => sum + (r.tasks || 0), 0);
@@ -285,5 +313,5 @@
       };
     });
   }
-  return { activities, habitCategories, dateKey, validDate, shift, weekday, build, daySummary, available, days, weeklyHabitBalance, compare, streakLeaderboard, weekdays, todoWeekdays, todoTimes, times, weeks, cardioDays };
+  return { activities, habitCategories, dateKey, validDate, shift, weekday, build, daySummary, available, days, weeklyHabitBalance, habitBalance, compare, streakLeaderboard, weekdays, todoWeekdays, todoTimes, times, weeks, cardioDays };
 });

@@ -257,3 +257,36 @@ test('the Tasks score credits up to ten difficulty points per day in both chart 
   assert.equal(tasks(wednesday, 'weekly').current.score, 100 * 24 / 70);
   assert.deepEqual(model.todoWeekdays(data, wednesday, 7).slice(0, 3).map(day => day.completed), [2, 4, 4]);
 });
+
+test('selected weekly totals include both partial boundary weeks and only dates in the range', () => {
+  const stamp = date => new Date(date + 'T12:00:00').getTime();
+  const dates = ['2026-12-11', '2026-12-12', '2026-12-13', '2026-12-14', '2026-12-15'];
+  const data = snapshot({
+    todoCreatedAt: dates.map(stamp),
+    completions: { dailyCounts: Object.fromEntries(dates.map(date => [date, { todo: 1 }])) },
+  });
+  assert.deepEqual(model.weeks(data, 'todo', '2026-12-14', 3), [
+    { start: '2026-12-12', end: '2026-12-13', value: 2, created: 2 },
+    { start: '2026-12-14', end: '2026-12-14', value: 1, created: 1 },
+  ]);
+  const fullYear = model.weeks(data, 'todo', '2026-12-14', 365);
+  assert.equal(fullYear[0].start, model.shift('2026-12-14', -364));
+  assert.equal(fullYear.at(-1).end, '2026-12-14');
+  assert.equal(fullYear.reduce((sum, week) => sum + (week.value ?? 0), 0), 4);
+});
+
+test('habit balance scores the selected dates against scheduled days and matches comparison weekdays', () => {
+  const end = '2026-12-16';
+  const data = snapshot({ completions: {
+    exercised: ['2026-11-30', '2026-12-05', '2026-12-12', '2026-12-16', '2026-12-17'],
+  } });
+  const exercise = result => result.categories[0].habits.find(habit => habit.key === 'exercise');
+  const short = model.habitBalance(data, end, 3);
+  const wide = model.habitBalance(data, end, 9);
+  assert.equal(exercise(short).due, 1);
+  assert.equal(exercise(short).current.logged, 1);
+  assert.equal(wide.stride, 14);
+  assert.equal(exercise(wide).due, 4);
+  assert.equal(exercise(wide).current.logged, 2);
+  assert.equal(exercise(model.habitBalance(data, end, 3, 'weekly')).goal, 9 / 7);
+});

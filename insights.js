@@ -8,13 +8,11 @@
   const pretty = key => new Date(key + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
   const fullDate = key => new Date(key + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
   const number = n => new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(n);
-  const period = () => Number($('period').value);
-  const through = () => $('through').value;
+  const rangeInput = $('period');
   let data = null, selectedCategory = null, heatCell = null;
   const today = () => model.dateKey(new Date());
-  const yesterday = () => model.shift(today(), -1);
-  let followToday = true;
-  $('through').value = yesterday(); $('through').max = yesterday();
+  const getRange = () => ({ end: today(), length: Number(rangeInput.value) });
+  let followToday = true, rangeFrame = 0;
   dayDate.value = dayDate.max = today();
   for (const select of root.querySelectorAll('.insights-activities')) {
     for (const a of model.activities) { const option = document.createElement('option'); option.value = a.key; option.textContent = a.label; select.appendChild(option); }
@@ -38,9 +36,9 @@
   }
   const balanceModes = root.querySelectorAll('[name="insights-balance-mode"]');
   const balanceSeries = [
-    { key: 'current', label: 'This week', color: '#117f6c' },
-    { key: 'previous', label: 'Previous week', color: '#4569a8', dash: '7 5' },
-    { key: 'average', label: '12-week average', color: '#794ea0', dash: '1 5' },
+    { key: 'current', label: 'Selected period', color: '#117f6c' },
+    { key: 'previous', label: 'Prior comparable period', color: '#4569a8', dash: '7 5' },
+    { key: 'average', label: 'Historical average', color: '#794ea0', dash: '1 5' },
   ];
   const axisButtons = new Map(model.habitCategories.map(category => {
     const button = element('button', undefined, `insights-balance-axis axis-${category.key}`);
@@ -59,7 +57,7 @@
   }));
   const percent = score => score === null ? '—' : `${Math.round(score)}%`;
   const amount = (value, unit) => `${number(value)} ${unit}${value === 1 ? '' : 's'}`;
-  const averageLabel = count => `${count}-week average`;
+  const averageLabel = count => `${count}-period average`;
   const changeText = (current, baseline) => {
     if (current === null || baseline === null) return '—';
     const change = Math.round(current - baseline);
@@ -124,7 +122,7 @@
         if (key !== 'current' && category[key] !== null && category.current !== null) {
           const change = changeText(category.current, category[key]);
           const difference = element('span', change);
-          difference.setAttribute('aria-label', `${change.replace(' pp', ' percentage points')}, this week versus ${key === 'average' ? averageLabel(category.sampleSize) : 'previous week'}`);
+          difference.setAttribute('aria-label', `${change.replace(' pp', ' percentage points')}, selected period versus ${key === 'average' ? averageLabel(category.sampleSize) : label(key)}`);
           cell.appendChild(difference);
         }
       }
@@ -152,7 +150,7 @@
       const unit = habit.dailyTarget ? 'point' : 'day';
       metric(habit.dailyTarget ? 'Points earned' : 'Completed days', habit.current?.logged ?? 'Unavailable');
       if (habit.dailyTarget) metric('Daily target', amount(habit.dailyTarget, unit));
-      metric('Weekly target', habit.dailyTarget ? amount(habit.goal, unit) : habit.goal);
+      metric('Period target', habit.dailyTarget ? amount(habit.goal, unit) : number(habit.goal));
       if (mode === 'pace') metric('Due so far', habit.dailyTarget ? amount(habit.due, unit) : habit.due);
       metric('Score', habit.denominator ? percent(habit.current?.score ?? null) : 'Nothing due yet');
       metric(habit.dailyTarget ? 'Bonus points' : 'Bonus days', habit.current?.bonus ?? '—');
@@ -172,7 +170,6 @@
   }
   function balanceSummary(balance, series) {
     const habits = balance.categories.flatMap(category => category.habits);
-    if (balance.day === 0 && !habits.some(habit => habit.current?.logged)) return 'New week — nothing logged yet';
     for (const key of ['average', 'previous']) {
       if (!series.some(item => item.key === key)) continue;
       const comparable = balance.categories.filter(category => category[key] !== null && category.current !== null);
@@ -187,42 +184,44 @@
       const drivers = category.habits.filter(habit => habit.denominator);
       drivers.sort((a, b) => Math.sign(change) * (habitDifference(b) - habitDifference(a)));
       const habit = drivers[0];
-      const weekday = new Date(today() + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'long' });
-      const baseline = key === 'average' ? `your usual ${weekday}` : `last ${weekday}`;
+      const baseline = key === 'average' ? 'the historical average' : 'the prior comparable period';
       const direction = change < 0 ? 'below' : 'above';
-      const past = key === 'average' ? 'usually' : 'last week';
       const unit = habit.dailyTarget ? 'point' : 'day';
       const logged = amount(habit.current.logged, unit), previous = amount(habit[key].logged, unit);
-      return `${category.label} is ${Math.abs(change)} percentage points ${direction} ${baseline}. ${habit.label} logged ${logged} (${habit.denominator} due) versus ${previous} ${past}.`;
+      return `${category.label} is ${Math.abs(change)} percentage points ${direction} ${baseline}. ${habit.label} logged ${logged} (${number(habit.denominator)} targeted) versus ${previous}.`;
     }
     const scores = habits.map(habit => habit.current?.score).filter(Number.isFinite);
     if (!scores.length) return '';
     const average = scores.reduce((sum, score) => sum + score, 0) / scores.length;
     return `${percent(average)} average score across ${scores.length} habits.`;
   }
-  function renderBalance() {
+  function renderBalance({ end, length } = getRange()) {
     if (!data) return;
     const mode = [...balanceModes].find(input => input.checked).value;
-    const balance = model.weeklyHabitBalance(data, today(), mode), { categories } = balance;
+    const balance = model.habitBalance(data, end, length, mode), { categories, stride } = balance;
     const previous = $('balance-previous').checked, average = $('balance-average').checked;
     const series = balanceSeries.filter(({ key }) => key === 'current'
       || (key === 'previous' ? previous : average) && categories.some(category => category[key] !== null));
     const samples = [...new Set(categories.map(category => category.sampleSize).filter(Boolean))];
     const label = key => key === 'average' && samples.length
-      ? samples.length === 1 ? averageLabel(samples[0]) : 'Average (up to 12 weeks)'
+      ? samples.length === 1 ? averageLabel(samples[0]) : 'Historical average (up to 12 periods)'
       : balanceSeries.find(item => item.key === key).label;
     $('balance-average-label').textContent = label('average');
-    $('balance-range').textContent = `${pretty(balance.start)}–${fullDate(balance.end)} · Today in progress`;
+    const priorEnd = model.shift(end, -stride);
+    $('balance-range').textContent = previous
+      ? `Prior comparison · ${pretty(model.shift(priorEnd, 1 - length))}–${fullDate(priorEnd)}`
+      : '';
+    $('balance-range').hidden = !previous;
     const coverage = [];
     const unavailable = [!data.todosLoaded && 'Tasks', !data.diaryReady && 'Journalling'].filter(Boolean);
     if (unavailable.length) coverage.push(`Data unavailable for ${unavailable.join(' and ')}.`);
     if (previous && categories.some(category => category.previous === null)) {
       coverage.push(series.some(item => item.key === 'previous')
-        ? 'Some categories lack previous-week tracking coverage.'
-        : 'Previous week unavailable because tracking coverage is incomplete.');
+        ? 'Some categories lack prior-period tracking coverage.'
+        : 'Prior comparison unavailable because tracking coverage is incomplete.');
     }
     if (average && categories.some(category => !category.sampleSize)) {
-      coverage.push(samples.length ? 'Some categories have no comparable weeks.' : 'Average unavailable because there are no comparable weeks.');
+      coverage.push(samples.length ? 'Some categories have no comparable periods.' : 'Average unavailable because there are no comparable periods.');
     }
     $('balance-coverage').textContent = coverage.join(' ');
     $('balance-coverage').hidden = !coverage.length;
@@ -237,7 +236,7 @@
     renderBalanceDetail(categories.find(category => category.key === selectedCategory), series, label, mode);
     $('balance-summary').textContent = balanceSummary(balance, series);
   }
-  function renderWeekdays() {
+  function renderWeekdays({ end, length } = getRange()) {
     const key = $('weekday-activity').value, bars = $('weekdays'); bars.replaceChildren();
     if (key === 'todo') {
       const legend = element('div', undefined, 'insights-legend insights-todo-legend');
@@ -245,7 +244,7 @@
         const item = element('span', undefined, series); item.append(element('i'), element('span', name)); legend.appendChild(item);
       }
       bars.appendChild(legend);
-      const values = model.todoWeekdays(data, through(), period());
+      const values = model.todoWeekdays(data, end, length);
       const max = Math.max(1, ...values.flatMap(a => [a.created || 0, a.completed || 0]));
       values.forEach((value, i) => {
         const row = element('div', undefined, 'insights-bar insights-todo-bar');
@@ -261,15 +260,15 @@
       });
       return;
     }
-    model.weekdays(data, key, through(), period()).forEach((a, i) => {
+    model.weekdays(data, key, end, length).forEach((a, i) => {
       const row = element('div', undefined, 'insights-bar'), track = element('div', undefined, 'insights-bar-track'), fill = element('span');
       fill.style.width = (a.logged === null || !a.total ? 0 : a.logged / a.total * 100) + '%'; track.appendChild(fill);
       row.append(element('span', names[i]), track, element('span', a.logged === null ? '—' : `${a.logged}/${a.total} days`)); bars.appendChild(row);
     });
   }
-  function renderTimes() {
+  function renderTimes({ end, length } = getRange()) {
     const kind = $('time-kind').value, isTodo = kind === 'todo';
-    const cells = isTodo ? model.todoTimes(data, through(), period()) : model.times(data, kind, through(), period());
+    const cells = isTodo ? model.todoTimes(data, end, length) : model.times(data, kind, end, length);
     const counts = isTodo ? cells.flat().flatMap(cell => [cell.created, cell.completed]) : cells.flat();
     const max = Math.max(1, ...counts), total = counts.reduce((a, b) => a + b, 0);
     $('time-todo-legend').hidden = !isTodo;
@@ -328,13 +327,18 @@
     if (date <= dayDate.max) renderTags('Still to do', pending);
     if (!target.childElementCount) target.appendChild(element('p', 'No recorded activity', 'insights-empty'));
   }
-  function renderTrend() {
-    const kind = $('trend-kind').value, weeks = model.weeks(data, kind, through()), svg = $('trend'); svg.replaceChildren();
+  function renderTrend({ end, length } = getRange()) {
+    const kind = $('trend-kind').value, weeks = model.weeks(data, kind, end, length), svg = $('trend');
+    svg.replaceChildren();
     const isTodo = kind === 'todo';
     $('trend-todo-legend').hidden = !isTodo;
     const rawMax = Math.max(1, ...weeks.flatMap(w => [w.value || 0, w.created || 0]));
     const max = kind === 'pomodoro' ? rawMax : Math.ceil(rawMax / 3) * 3;
-    const x = i => 48 + i * 62, y = n => 194 - n / max * 137;
+    const x = i => weeks.length === 1 ? 268 : 48 + i * 434 / (weeks.length - 1);
+    const y = n => 194 - n / max * 137;
+    const ticks = Math.min(8, weeks.length);
+    const labelIndexes = new Set(Array.from({ length: ticks }, (_, i) =>
+      ticks === 1 ? 0 : Math.round(i * (weeks.length - 1) / (ticks - 1))));
     for (let i = 0; i <= 3; i++) {
       const value = max * i / 3;
       svgNode(svg, 'line', { x1: 42, y1: y(value), x2: 495, y2: y(value), stroke: '#e0e7eb' });
@@ -353,19 +357,22 @@
       weeks.forEach((week, i) => {
         const value = week[key];
         if (value === null) return;
-        if (below && week.value === value) {
-          svgNode(svg, 'circle', { cx: x(i), cy: y(value), r: 6, fill: 'none', stroke: color, 'stroke-width': 2 });
-        } else {
-          svgNode(svg, 'circle', { cx: x(i), cy: y(value), r: 4, fill: color });
+        const overlap = below && week.value === value;
+        const dot = svgNode(svg, 'circle', {
+          cx: x(i), cy: y(value), r: (weeks.length > ticks ? 2 : 4) + (overlap ? 2 : 0),
+          fill: overlap ? 'none' : color, stroke: overlap ? color : 'none', 'stroke-width': 2,
+        });
+        svgNode(dot, 'title', {}, `${pretty(week.start)}–${pretty(week.end)}: ${number(value)}${isTodo ? below ? ' added' : ' completed' : ''}`);
+        if (weeks.length === ticks) {
+          svgNode(svg, 'text', { x: x(i), y: y(value) + (below ? 17 : -12), 'text-anchor': 'middle', 'font-size': 12, fill: textColor }, number(value));
         }
-        svgNode(svg, 'text', { x: x(i), y: y(value) + (below ? 17 : -12), 'text-anchor': 'middle', 'font-size': 12, fill: textColor }, number(value));
       });
     }
     weeks.forEach((week, i) => {
-      svgNode(svg, 'text', { x: x(i), y: 233, 'text-anchor': 'middle', 'font-size': 10, fill: '#667986' }, pretty(week.start));
+      if (labelIndexes.has(i)) svgNode(svg, 'text', { x: x(i), y: 233, 'text-anchor': 'middle', 'font-size': 10, fill: '#667986' }, pretty(week.start));
     });
     const unit = kind === 'pomodoro' ? 'Focus hours' : kind === 'todo' ? 'Tasks completed' : 'Japanese practice days';
-    $('trend-detail').textContent = `${unit} · ${pretty(weeks[0].start)}–${fullDate(weeks[7].end)}${weeks.every(w => w.value === null) ? ' · No recorded totals' : ''}`;
+    $('trend-detail').textContent = `${unit} · ${pretty(weeks[0].start)}–${fullDate(weeks.at(-1).end)}${weeks.every(w => w.value === null) ? ' · No recorded totals' : ''}`;
     svg.setAttribute('aria-label', `${isTodo ? 'Tasks added and completed' : unit}: ${weeks.map(w => {
       const value = w.value === null ? 'not recorded' : isTodo ? `${w.created} added, ${w.value} completed` : number(w.value);
       return `${pretty(w.start)}: ${value}`;
@@ -399,10 +406,15 @@
   }
   function render() {
     if (!data) return;
-    const end = through(), length = period();
-    if (!model.validDate(end) || end > yesterday()) return;
-    $('range').textContent = `${fullDate(model.shift(end, 1 - length))}–${fullDate(end)} · Previous ${length} days`;
-    renderWeekdays(); heatCell = null; renderTimes(); renderTrend(); renderStreaks(end, length);
+    const range = getRange(), { end, length } = range;
+    $('range').textContent = `${fullDate(model.shift(end, 1 - length))}–${fullDate(end)}`;
+    heatCell = null;
+    renderBalance(range);
+    renderWeekdays(range);
+    renderTimes(range);
+    renderTrend(range);
+    renderStreaks(end, length);
+    window.CalendarCardio?.updateRange(range);
   }
   const privateNodes = ['range', 'spider', 'spider-detail', 'balance-range', 'balance-table', 'balance-coverage', 'balance-summary', 'weekdays', 'times', 'time-detail', 'timezone', 'timeline', 'trend', 'trend-detail', 'streaks-date', 'streaks-longest', 'streaks-shortest'];
   function sync() {
@@ -415,14 +427,23 @@
         button.lastChild.textContent = '';
         button.removeAttribute('aria-label');
       }
-      $('balance-average-label').textContent = '12-week average';
+      $('balance-average-label').textContent = 'Historical average';
       return;
     }
-    data = model.build(snapshot); root.hidden = dayCard.hidden = false; $('through').max = yesterday(); renderTimeline(); renderBalance(); render();
+    data = model.build(snapshot);
+    root.hidden = dayCard.hidden = false;
+    renderTimeline();
+    render();
   }
-  $('period').addEventListener('change', render);
-  $('through').addEventListener('change', () => {
-    if (!model.validDate(through()) || through() > yesterday()) $('through').value = yesterday(); render();
+  rangeInput.addEventListener('input', () => {
+    const duration = `${rangeInput.value} days`;
+    $('period-days').value = duration;
+    rangeInput.setAttribute('aria-valuetext', duration);
+    if (rangeFrame) return;
+    rangeFrame = requestAnimationFrame(() => {
+      rangeFrame = 0;
+      render();
+    });
   });
   $('weekday-activity').addEventListener('change', () => data && renderWeekdays());
   $('time-kind').addEventListener('change', () => { heatCell = null; if (data) renderTimes(); });
@@ -431,9 +452,10 @@
   window.addEventListener('calendar:cloud', sync);
   window.addEventListener('focus', sync);
   for (const control of [...balanceModes, $('balance-previous'), $('balance-average')]) {
-    control.addEventListener('change', renderBalance);
+    control.addEventListener('change', () => renderBalance());
   }
   window.CalendarInsights = {
+    getRange,
     selectDate(date) {
       if (!model.validDate(date) || date > today()) return;
       dayDate.value = date;

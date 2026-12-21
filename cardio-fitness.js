@@ -5,14 +5,10 @@
   if (!card || !model) return;
 
   const $ = id => document.getElementById('cardio-' + id);
-  const range = $('range'), plots = $('plots'), status = $('status');
+  const plots = $('plots'), status = $('status');
   const restingPlot = $('resting-plot'), vo2Plot = $('vo2-plot');
   const shortDate = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' });
   const fullDate = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-  // Health snapshots are keyed by the recorded civil date in London.
-  const londonDate = new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Europe/London', day: '2-digit', month: '2-digit', year: 'numeric',
-  });
   const atNoon = date => new Date(date + 'T12:00:00');
   const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
   const hasValue = value => Number.isFinite(value) && value > 0;
@@ -160,82 +156,64 @@
   });
   new ResizeObserver(() => { if (Math.round(plots.clientWidth) !== width) draw(); }).observe(plots);
 
-  const latest = (state, key) => state.dates.find(date => date >= firstWearDate && hasValue(state.readings.get(date)?.[key]));
-  const requiredDays = () => Number(range.value) + 6;
-
   function refresh(state) {
-    const missing = state.dates.slice(0, requiredDays()).some(date => !state.readings.has(date));
+    const missing = state.dates.some(date => !state.readings.has(date));
     const selectedDate = rows[selected]?.date;
     status.textContent = state.error ? 'Could not load Fitbit data.' : missing ? 'Loading Fitbit data…' : '';
     status.hidden = !status.textContent;
-    plots.hidden = missing;
-    if (missing) return;
+    plots.setAttribute('aria-busy', String(missing && !state.error));
 
-    rows = model.cardioDays(state.readings, state.dates[0], Number(range.value));
+    rows = model.cardioDays(state.readings, state.end, state.length);
     selected = rows.findIndex(row => row.date === selectedDate);
     if (selected < 0) pinned = false;
-    const resting = latest(state, 'resting'), vo2 = latest(state, 'vo2');
-    const complete = state.readings.size === state.dates.length;
+    const resting = rows.findLast(row => row.resting !== null);
+    const vo2 = rows.findLast(row => row.vo2 !== null);
     $('resting-latest').textContent = resting
-      ? `Latest daily reading · ${number.format(state.readings.get(resting).resting)} bpm`
-      : complete ? 'No resting heart rate reading yet' : '';
+      ? `Latest daily reading · ${number.format(resting.resting)} bpm`
+      : !missing ? 'No resting heart rate readings in this range' : '';
     $('vo2-latest').textContent = vo2
-      ? `Latest estimate · ${number.format(state.readings.get(vo2).vo2)} mL/kg/min · ${fullDate.format(atNoon(vo2))}`
+      ? `Latest estimate · ${number.format(vo2.vo2)} mL/kg/min · ${fullDate.format(atNoon(vo2.date))}`
       : '';
-    const empty = $('vo2-empty');
-    empty.textContent = !vo2 && complete ? 'No VO₂ max estimate yet'
-      : !vo2 && !state.error ? 'Loading VO₂ max estimates…'
-      : vo2 ? 'No VO₂ max estimates in this range' : '';
-    empty.hidden = rows.some(row => row.vo2 !== null) || !empty.textContent;
+    $('vo2-empty').textContent = 'No VO₂ max estimates in this range';
+    $('vo2-empty').hidden = !!vo2 || missing;
     draw();
   }
 
   async function load(state) {
     if (state.loading) return;
     state.loading = true;
-    state.error = false;
-    refresh(state);
     try {
       while (state === session) {
-        // Load the visible range and its lookback first, then search older days
-        // only if a latest reading is still missing.
-        const days = latest(state, 'resting') && latest(state, 'vo2') ? requiredDays() : state.dates.length;
-        const pending = state.dates.slice(0, days).filter(date => !state.readings.has(date)).slice(0, 12);
+        const pending = state.dates.filter(date => !state.readings.has(date)).slice(0, 12);
         if (!pending.length) break;
         const values = await Promise.all(pending.map(state.read));
         if (state !== session) return;
         pending.forEach((date, i) => state.readings.set(date, values[i]));
-        const visibleReady = plots.hidden && state.readings.size >= requiredDays();
-        const foundReading = values.some(value => hasValue(value.resting) || hasValue(value.vo2));
-        if (visibleReady || (!plots.hidden && (foundReading || state.readings.size === state.dates.length))) refresh(state);
       }
     } catch {
-      if (state === session) {
-        state.error = true;
-        refresh(state);
-      }
+      if (state === session) state.error = true;
     } finally {
       state.loading = false;
+      if (state === session) refresh(state);
     }
   }
 
-  function updateRange() {
-    const automatic = range.value === range.max;
-    const duration = `${range.value} ${range.value === '1' ? 'day' : 'days'}`;
-    $('range-days').value = duration;
-    $('auto').setAttribute('aria-pressed', String(automatic));
-    range.setAttribute('aria-valuetext', automatic ? `Auto, ${duration}` : duration);
-    if (!session) return;
-    if (session.loading) refresh(session);
-    else void load(session);
+  function updateRange({ end, length }) {
+    const state = session;
+    if (!state || (state.end === end && state.length === length && !state.error)) return;
+    state.end = end;
+    state.length = length;
+    state.dates = Array.from({ length: length + 6 }, (_, offset) => model.shift(end, -offset))
+      .filter(date => date >= firstWearDate);
+    state.error = false;
+    card.hidden = plots.hidden = end < firstWearDate;
+    if (card.hidden) return;
+    refresh(state);
+    if (state.dates.some(date => !state.readings.has(date))) void load(state);
   }
-  range.addEventListener('input', updateRange);
-  $('auto').addEventListener('click', () => {
-    range.value = range.max;
-    updateRange();
-  });
 
   window.CalendarCardio = {
+    updateRange,
     connect(read) {
       session = null;
       highlight(-1);
@@ -252,19 +230,8 @@
       restingPlot.replaceChildren();
       vo2Plot.replaceChildren();
       if (!read) return;
-      const [day, month, year] = londonDate.format(new Date()).split('/');
-      const end = `${year}-${month}-${day}`;
-      if (end < firstWearDate) {
-        card.hidden = true;
-        return;
-      }
-      const wearDays = (Date.parse(end) - Date.parse(firstWearDate)) / 86400000 + 1;
-      range.max = wearDays;
-      range.value = range.max;
-      range.disabled = wearDays === 1;
-      const dates = Array.from({ length: wearDays + 6 }, (_, index) => model.shift(end, -index));
-      session = { read, dates, readings: new Map() };
-      updateRange();
+      session = { read, readings: new Map() };
+      updateRange(window.CalendarInsights.getRange());
     },
   };
 })();
