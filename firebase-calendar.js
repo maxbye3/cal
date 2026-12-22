@@ -9,7 +9,8 @@ const link = document.querySelector('#owner-login'), status = document.querySele
 const manualCheckins = ['aiInvestment','quietMoment','exercised','countries','flossing','creatine', ...window.WeeklyCheckins.categories];
 const categories = [...manualCheckins,'gettysburg','gettysburgComplete','burns','katakana','listening','kanji','pomodoro','solar'];
 let todoCounts = {}, todoEvents = [], todoCreatedAt = [], todosLoaded = false, unsubscribeTodos;
-let diaryEntries = {}, diaryReady = false, unsubscribeDiary;
+const emptyMoods = Object.freeze({});
+let diaryEntries = {}, diaryMoods = emptyMoods, diaryReady = false, unsubscribeDiary;
 let data = {}, ready = false, busy = 0, generation = 0, unsubscribe;
 const owner = user => user?.email?.toLowerCase() === 'maxbye@gmail.com' && user.emailVerified;
 let renderFrame;
@@ -63,6 +64,14 @@ window.CalendarCloud = {
   },
   get diaryReady() { return owner(auth.currentUser) && diaryReady; },
   entries() { return this.diaryReady ? diaryEntries : {}; },
+  moods() { return this.diaryReady ? diaryMoods : emptyMoods; },
+  async saveMood(date, mood) {
+    if (!this.diaryReady || !this.canStamp || !/^\d{4}-\d{2}-\d{2}$/.test(date)
+      || !Number.isInteger(mood) || mood < 1 || mood > 5) return false;
+    const parsed = new Date(date + 'T00:00:00');
+    if (!Number.isFinite(+parsed) || parsed.getDate() !== Number(date.slice(-2)) || parsed > new Date()) return false;
+    return trackedWrite(current => current.moods?.[date] === mood ? null : { moods: { [date]: mood } }, diary);
+  },
   insights() {
     if (!ready) return null;
     const events = [...todoEvents];
@@ -157,8 +166,10 @@ async function write(patch, ref) {
     // Confirm against the server; device state never becomes a successful save by itself.
     const confirmed = await getDocFromServer(ref);
     if (token !== generation) return false;
-    if (ref === diary) { diaryEntries = confirmed.data()?.journalEntries || {}; emit(); }
-    else if (!confirmed.metadata.hasPendingWrites) apply(confirmed.data());
+    if (!confirmed.metadata.hasPendingWrites) {
+      if (ref === diary) applyDiary(confirmed);
+      else apply(confirmed.data());
+    }
     return true;
   } catch (error) { if (token === generation) showError(error); return false; }
   finally { busy--; if (token === generation) { if (ready && !busy && navigator.onLine && status.textContent === 'Saving…') renderStatus(); window.dispatchEvent(new Event('calendar:cloud-status')); } }
@@ -167,7 +178,15 @@ function clearDiary() {
   unsubscribeDiary?.();
   unsubscribeDiary = undefined;
   diaryEntries = {};
+  diaryMoods = emptyMoods;
   diaryReady = false;
+}
+function applyDiary(snapshot) {
+  const saved = snapshot.data();
+  diaryEntries = saved?.journalEntries || {};
+  diaryMoods = saved?.moods || emptyMoods;
+  diaryReady = true;
+  emit();
 }
 async function connectDiary(user, token, legacy) {
   if (legacy) {
@@ -182,11 +201,6 @@ async function connectDiary(user, token, legacy) {
     });
   }
   if (token !== generation) return;
-  function applyDiary(snapshot) {
-    diaryEntries = snapshot.data()?.journalEntries || {};
-    diaryReady = true;
-    emit();
-  }
   unsubscribeDiary = onSnapshot(diary, { includeMetadataChanges: true }, snapshot => {
     if (token === generation && !snapshot.metadata.hasPendingWrites && !snapshot.metadata.fromCache) applyDiary(snapshot);
   }, error => {
@@ -197,11 +211,28 @@ async function connectDiary(user, token, legacy) {
 async function connect(user) {
   const token = ++generation;
   clearDiary();
-  window.CalendarCardio?.connect(owner(user) && user.uid ? async date => {
-    const snapshot = await getDocFromServer(doc(db, 'privateHealth', user.uid, 'healthDays', date));
-    if (snapshot.metadata.hasPendingWrites) throw new Error('Health report is awaiting confirmation');
-    const report = snapshot.data();
+  const healthRequests = new Map();
+  function healthDay(date) {
+    if (!healthRequests.has(date)) {
+      const request = getDocFromServer(doc(db, 'privateHealth', user.uid, 'healthDays', date)).then(snapshot => {
+        if (snapshot.metadata.hasPendingWrites) throw new Error('Health report is awaiting confirmation');
+        return snapshot.data();
+      }).finally(() => healthRequests.delete(date));
+      healthRequests.set(date, request);
+    }
+    return healthRequests.get(date);
+  }
+  const canReadHealth = owner(user) && user.uid;
+  window.CalendarCardio?.connect(canReadHealth ? async date => {
+    const report = await healthDay(date);
     return { resting: report?.heart?.restingBpm, vo2: report?.activity?.vo2MaxMlKgMin };
+  } : null);
+  window.CalendarMood?.connectSleep(canReadHealth ? async date => {
+    const report = await healthDay(date);
+    const sessions = report?.sleep?.sessions;
+    if (!Array.isArray(sessions)) return null;
+    const minutes = sessions.map(session => session?.asleepMin).filter(value => Number.isFinite(value) && value >= 0);
+    return minutes.length ? Math.min(1440, Math.round(minutes.reduce((total, value) => total + value, 0))) : null;
   } : null);
   unsubscribe?.(); unsubscribe = undefined; unsubscribeTodos?.(); unsubscribeTodos = undefined; todoCounts = {}; todoEvents = []; todoCreatedAt = []; todosLoaded = false; ready = false; data = {}; emit(); renderStatus();
   try {
@@ -281,6 +312,6 @@ link.addEventListener('click', async event => {
     await signInWithPopup(auth, provider);
   } catch (error) { showError(error); }
 });
-onAuthStateChanged(auth, connect, error => { generation++; clearDiary(); window.CalendarCardio?.connect(null); ready = false; data = {}; todoCounts = {}; todoEvents = []; todoCreatedAt = []; todosLoaded = false; unsubscribeTodos?.(); unsubscribe?.(); showError(error); emit(); });
+onAuthStateChanged(auth, connect, error => { generation++; clearDiary(); window.CalendarCardio?.connect(null); window.CalendarMood?.connectSleep(null); ready = false; data = {}; todoCounts = {}; todoEvents = []; todoCreatedAt = []; todosLoaded = false; unsubscribeTodos?.(); unsubscribe?.(); showError(error); emit(); });
 window.addEventListener('offline', () => { renderStatus(); emit(); });
 window.addEventListener('online', () => { void connect(auth.currentUser); });

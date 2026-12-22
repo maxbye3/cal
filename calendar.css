@@ -147,3 +147,23 @@ button.day-stamp { position:relative; z-index:2; }
   white-space:normal;
   color:var(--ink);
 }
+
+.mood-checkin { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; margin-bottom:16px; }
+#mood-date, #mood-faces button { box-sizing:border-box; min-height:44px; padding:6px 10px; border:1px solid var(--line); border-radius:8px; background:var(--paper,white); color:var(--ink); font:inherit; }
+#mood-faces { display:flex; flex-wrap:wrap; gap:6px; }
+#mood-faces button { min-width:44px; padding:4px; font-size:23px; cursor:pointer; }
+#mood-faces button[aria-pressed="true"] { border-color:var(--teal); background:#d8eee7; }
+#mood-faces button:disabled { opacity:.55; cursor:default; }
+#mood-status, #sleep-status, #sleep-reading { font-size:13px; color:var(--muted); }
+#mood-status { margin:0; }
+.stamp-mood { border:0; background:transparent; }
+#sleep-chart { min-width:0; margin-top:16px; }
+#sleep-scroll { overflow-x:auto; }
+#sleep-plot { display:block; max-width:none; }
+#sleep-plot text { fill:var(--muted); font-size:12px; }
+#sleep-plot .sleep-emoji { font-size:16px; }
+.sleep-gridline { stroke:var(--line); }
+.sleep-line { fill:none; stroke:var(--teal); stroke-width:2; }
+.sleep-dot { fill:var(--teal-dark); }
+.sleep-point:focus-visible .sleep-dot { stroke:var(--ink); stroke-width:2; }
+#sleep-status:empty, #sleep-reading:empty { display:none; }

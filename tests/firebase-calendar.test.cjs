@@ -253,3 +253,26 @@ test('difficulty earns points while archive moves and restores preserve task cou
  assert.equal(counts().todoPoints, 1);
  assert.equal(app.writes, 0);
 });
+
+test('mood saves update one private date and preserve journal entries', async () => {
+  const date = '2024-12-19';
+  const app = setup({}, { [date]: 'Journal entry' });
+  const cloud = app.ctx.CalendarCloud;
+  assert.equal(await cloud.saveMood(date, 5), false);
+  await app.signin();
+  assert.equal(await cloud.saveMood('2024-11-31', 4), false);
+  assert.equal(await cloud.saveMood(date, 6), false);
+  assert.equal(await cloud.saveMood(date, 5), true);
+  assert.equal(await cloud.saveMood('2024-12-18', 2), true);
+  assert.equal(await cloud.saveMood(date, 3), true);
+  assert.equal(app.data.moods, undefined);
+  assert.deepEqual(app.diaryData.moods, { '2024-12-18': 2, [date]: 3 });
+  assert.equal(app.diaryData.journalEntries[date], 'Journal entry');
+  assert.equal(cloud.moods()[date], 3);
+  app.deny(true);
+  assert.equal(await cloud.saveMood(date, 1), false);
+  assert.equal(cloud.moods()[date], 3);
+  app.deny(false);
+  await app.click();
+  assert.equal(cloud.moods()[date], undefined);
+});

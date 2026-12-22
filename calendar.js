@@ -299,6 +299,7 @@ const elements = Object.fromEntries(['monthLabel','calendarGrid','previousMonth'
     const month = calendarMonth.getMonth();
     const completions = getCalendarCompletions();
     const weekly = calendarView === 'week';
+    const today = dateKey(new Date());
     updateToday(completions);
     window.PracticeGacha.update(completions);
     let start;
@@ -313,6 +314,11 @@ const elements = Object.fromEntries(['monthLabel','calendarGrid','previousMonth'
       start = new Date(year, month, 1 - offset);
       elements.monthLabel.textContent = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric' }).format(calendarMonth);
     }
+    const rangeStart = weekly ? start : calendarMonth;
+    const length = weekly ? 7 : new Date(year, month + 1, 0).getDate();
+    window.CalendarMood?.setRange(Array.from({ length }, (_, i) => dateKey(
+      new Date(rangeStart.getFullYear(), rangeStart.getMonth(), rangeStart.getDate() + i)
+    )), today);
     elements.previousMonth.setAttribute('aria-label', weekly ? 'Previous week' : 'Previous month');
     elements.nextMonth.setAttribute('aria-label', weekly ? 'Next week' : 'Next month');
     elements.calendarGrid.className = weekly ? 'calendar-grid week-grid' : 'calendar-grid';
@@ -336,10 +342,12 @@ const elements = Object.fromEntries(['monthLabel','calendarGrid','previousMonth'
         cell.classList.add('is-outside');
         cell.setAttribute('aria-label', dateLabel);
       } else {
-        if (key === dateKey(new Date())) cell.classList.add('is-today');
+        if (key === today) cell.classList.add('is-today');
         const counts = { katakana: null, listening: null, kanji: null, burns: 0, ...completions.dailyCounts[key] };
         // Partial successful practice is visible in week view before a full stamp is earned.
         const earned = STAMP_TYPES.filter(type => completions[type.key]?.has(key) || weekly && (counts[type.key] > 0 || type.key === 'katakana' && counts.katakanaAccuracy));
+        const mood = window.CalendarMood?.stamp(key);
+        if (mood) earned.push(mood);
         const focusMinutes = Number.isSafeInteger(counts.pomodoroMinutes) && counts.pomodoroMinutes > 0 ? counts.pomodoroMinutes : 0;
         const focusHours = hourFormat.format(focusMinutes / 60);
         const tomatoes = Math.floor(focusMinutes / 45);
@@ -404,10 +412,16 @@ window.addEventListener('calendar:cloud', refreshCalendar);
 window.addEventListener('focus', refreshCalendar);
 window.addEventListener('gacha:calendar', () => document.querySelector('#gacha-collection').scrollIntoView({behavior:'smooth'}));
 window.setInterval(refreshCalendar, 60000);
-window.CalendarHistory = { read: getCalendarCompletions, legacy: getLocalCalendarCompletions, renderDayCheckins, renderDayStamps(key, container) {
+window.CalendarHistory = { showDate(date) {
+  weekDate = new Date(date + 'T12:00:00');
+  calendarMonth = new Date(weekDate.getFullYear(), weekDate.getMonth(), 1);
+  renderCalendar();
+}, read: getCalendarCompletions, legacy: getLocalCalendarCompletions, renderDayCheckins, renderDayStamps(key, container) {
   const completions = getCalendarCompletions();
   const counts = {katakana:null, listening:null, kanji:null, burns:0, ...completions.dailyCounts[key]};
   const types = STAMP_TYPES.filter(type => completions[type.key]?.has(key) || counts[type.key] > 0 || type.key === 'katakana' && counts.katakanaAccuracy);
+  const mood = window.CalendarMood?.stamp(key);
+  if (mood) types.push(mood);
   if (window.CalendarCloud?.entries?.()[key]?.trim()) types.push({key:'journal', label:'Daily entry', icon:'assets/journal.svg'});
   const dateLabel = new Date(key + 'T12:00:00').toLocaleDateString('en-GB', {day:'numeric', month:'long', year:'numeric'});
   container.replaceChildren();
