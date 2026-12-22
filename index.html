@@ -4,7 +4,16 @@
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js">
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js">
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js">
-<link rel="icon" href="assets/dumbbell.svg"><link rel="stylesheet" href="katakana.css"><link rel="stylesheet" href="app-ui.css"><link rel="stylesheet" href="calendar.css?v=mood-sleep-2"><link rel="stylesheet" href="insights.css?v=cardio-2"></head><body class="firebase-loading"><main class="app-shell"><div class="calendar-tools"><div class="checkin-buttons" aria-label="Check-ins">
+<link rel="icon" href="assets/dumbbell.svg"><link rel="stylesheet" href="katakana.css"><link rel="stylesheet" href="app-ui.css"><link rel="stylesheet" href="calendar.css?v=mood-sleep-2"><link rel="stylesheet" href="insights.css?v=cardio-2"><link rel="stylesheet" href="app-switcher.css">
+</head><body class="firebase-loading">
+  <nav class="app-switcher" aria-label="Apps">
+    <a class="go-learn" href="https://maxbye3.github.io/Todos/" aria-label="Todos" title="Todos"><svg aria-hidden="true"><use href="app-switcher.svg#todos"></use></svg></a>
+    <a class="go-learn" href="https://maxbye.co/pomodoro/" aria-label="Pomodoro" title="Pomodoro"><svg aria-hidden="true"><use href="app-switcher.svg#pomodoro"></use></svg></a>
+    <a class="go-learn" href="https://maxbye.co/health/" aria-label="Health" title="Health"><svg aria-hidden="true"><use href="app-switcher.svg#health"></use></svg></a>
+    <a class="go-learn" href="https://maxbye.co/solar/" aria-label="Solar" title="Solar"><svg aria-hidden="true"><use href="app-switcher.svg#solar"></use></svg></a>
+    <a class="go-learn" href="https://maxbye.co/japanese/" aria-label="Japanese" title="Japanese"><svg aria-hidden="true"><use href="app-switcher.svg#japanese"></use></svg></a>
+  </nav>
+<main class="app-shell"><div class="calendar-tools"><div class="checkin-buttons" aria-label="Check-ins">
 <button disabled id="checkin-aiInvestment" type="button" aria-label="AI investment" title="AI investment" aria-pressed="false"><span aria-hidden="true">🤖</span></button>
 <button disabled id="checkin-quietMoment" type="button" aria-label="Quiet moment" title="Quiet moment" aria-pressed="false"><img src="assets/meditating-buddha.svg" alt="" width="32" height="32"></button>
 <button disabled id="checkin-exercised" type="button" aria-label="Exercised" title="Exercised" aria-pressed="false"><img src="assets/dumbbell.svg" alt="" width="32" height="32"></button>
@@ -33,7 +42,7 @@
     <button disabled id="checkin-journalCompilation" type="button" aria-label="Journal compilation" title="Journal compilation" aria-pressed="false"><img src="assets/book.svg" alt="" width="32" height="32"></button>
   </div>
 </details>
-</div><div class="calendar-upload"><a class="text-button go-learn" href="https://maxbye.co/japanese/" aria-label="Go Learn" title="Go Learn"><span aria-hidden="true">カ</span></a><a class="text-button go-learn" href="https://maxbye.co/pomodoro/" aria-label="Pomodoro" title="Pomodoro"><img src="assets/tomato.svg" alt="" width="32" height="32"></a><a class="text-button go-learn" href="https://maxbye3.github.io/Todos" aria-label="Todos" title="Todos"><img src="assets/checklist.svg" alt="" width="32" height="32"></a><a class="text-button go-learn" href="https://maxbye.co/solar/" aria-label="Solar" title="Solar"><img src="assets/solar.svg" alt="" width="32" height="32"></a><a class="text-button go-learn" href="https://maxbye.co/health/" aria-label="Health" title="Health"><span aria-hidden="true">♥</span></a></div></div><p id="checkin-status" class="sr-only" role="status" aria-live="polite"></p>
+</div></div><p id="checkin-status" class="sr-only" role="status" aria-live="polite"></p>
 <section class="mood-checkin" aria-label="Mood check-in">
   <input id="mood-date" type="date" aria-label="Mood check-in date">
   <div id="mood-faces" role="group" aria-label="Mood"></div>
