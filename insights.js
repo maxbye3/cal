@@ -414,6 +414,7 @@
     renderTimes(range);
     renderTrend(range);
     renderStreaks(end, length);
+    window.CalendarMood?.updateRange(range);
     window.CalendarCardio?.updateRange(range);
   }
   const privateNodes = ['range', 'spider', 'spider-detail', 'balance-range', 'balance-table', 'balance-coverage', 'balance-summary', 'weekdays', 'times', 'time-detail', 'timezone', 'timeline', 'trend', 'trend-detail', 'streaks-date', 'streaks-longest', 'streaks-shortest'];

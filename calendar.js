@@ -314,11 +314,7 @@ const elements = Object.fromEntries(['monthLabel','calendarGrid','previousMonth'
       start = new Date(year, month, 1 - offset);
       elements.monthLabel.textContent = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric' }).format(calendarMonth);
     }
-    const rangeStart = weekly ? start : calendarMonth;
-    const length = weekly ? 7 : new Date(year, month + 1, 0).getDate();
-    window.CalendarMood?.setRange(Array.from({ length }, (_, i) => dateKey(
-      new Date(rangeStart.getFullYear(), rangeStart.getMonth(), rangeStart.getDate() + i)
-    )), today);
+    window.CalendarMood?.updateToday(today);
     elements.previousMonth.setAttribute('aria-label', weekly ? 'Previous week' : 'Previous month');
     elements.nextMonth.setAttribute('aria-label', weekly ? 'Next week' : 'Next month');
     elements.calendarGrid.className = weekly ? 'calendar-grid week-grid' : 'calendar-grid';

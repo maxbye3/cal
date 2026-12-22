@@ -3,7 +3,7 @@
 
   const $ = id => document.getElementById(id);
   const picker = $('mood-date'), faces = $('mood-faces'), moodStatus = $('mood-status');
-  const card = $('sleep-chart'), viewport = $('sleep-scroll'), plot = $('sleep-plot');
+  const card = $('sleep-chart'), viewport = $('sleep-plot-area'), plot = $('sleep-plot');
   const sleepStatus = $('sleep-status'), reading = $('sleep-reading');
   const moods = [
     { symbol: '😫', label: 'Awful' },
@@ -72,14 +72,16 @@
   function draw() {
     if (card.hidden || !rows.length) return;
     const left = 42, top = 22, bottom = 151;
-    const width = Math.max(viewport.clientWidth, left + rows.length * 26 + 28);
+    const width = viewport.clientWidth;
+    if (width < 100) return;
     const span = width - left - 18;
-    const x = i => left + (i + 0.5) * span / rows.length;
+    const spacing = span / (rows.length - 1);
+    const x = i => left + i * spacing;
     const limit = Math.max(12, Math.ceil(Math.max(...rows.map(row => row.minutes ?? 0)) / 180) * 3);
     const y = minutes => bottom - minutes / (60 * limit) * (bottom - top);
-    const tickStep = Math.ceil(rows.length / Math.max(2, Math.floor(width / 105)));
+    const tickCount = Math.min(rows.length, 7, Math.max(2, Math.floor(span / 68) + 1));
     plot.setAttribute('viewBox', `0 0 ${width} 183`);
-    plot.style.width = width + 'px';
+    plot.classList.toggle('sleep-dense', spacing < 24);
     plot.replaceChildren();
     reading.textContent = '';
 
@@ -98,11 +100,13 @@
     });
     svg(plot, 'path', { d: path, class: 'sleep-line' });
 
+    for (let i = 0; i < tickCount; i++) {
+      const index = Math.round(i * (rows.length - 1) / (tickCount - 1));
+      const anchor = i === 0 ? 'start' : i === tickCount - 1 ? 'end' : 'middle';
+      svg(plot, 'text', { x: x(index), y: 173, 'text-anchor': anchor }, shortDate.format(atNoon(rows[index].date)));
+    }
     rows.forEach(({ date, minutes }, index) => {
       const position = x(index);
-      if (index % tickStep === 0) {
-        svg(plot, 'text', { x: position, y: 173, 'text-anchor': 'middle' }, shortDate.format(atNoon(date)));
-      }
       if (minutes === null) return;
       const mood = moods[displayedMoods?.[date] - 1];
       const height = y(minutes);
@@ -110,8 +114,9 @@
       const label = [fullDate.format(atNoon(date)), duration, mood?.label].filter(Boolean).join(' · ');
       const point = svg(plot, 'g', { tabindex: 0, role: 'img', 'aria-label': label, class: 'sleep-point' });
       svg(point, 'title', {}, label);
-      svg(point, 'circle', { cx: position, cy: height, r: 11, fill: 'transparent' });
-      svg(point, 'circle', { cx: position, cy: height, r: 3.5, class: 'sleep-dot' });
+      const hitWidth = Math.min(spacing, 22);
+      svg(point, 'rect', { x: position - hitWidth / 2, y: height - 11, width: hitWidth, height: 22, fill: 'transparent' });
+      svg(point, 'circle', { cx: position, cy: height, r: spacing < 8 ? 2 : 3.5, class: 'sleep-dot', 'data-mood': Boolean(mood) });
       if (mood) {
         svg(point, 'text', {
           x: position, y: height < 39 ? height + 21 : height - 8, 'text-anchor': 'middle', class: 'sleep-emoji',
@@ -124,27 +129,31 @@
     });
   }
 
-  async function load() {
-    if (!session || !dates.length) return;
-    const active = session, range = dates;
-    const past = range.filter(date => date <= picker.max);
-    card.hidden = false;
-    plot.replaceChildren();
-    reading.textContent = '';
-    rows = [];
-    sleepStatus.textContent = 'Loading sleep data…';
-    plot.setAttribute('aria-busy', 'true');
-
-    const results = await Promise.allSettled(past.map(date => active.read(date)));
-    if (session !== active || dates !== range) return;
-    rows = range.map((date, index) => ({ date, minutes: results[index]?.value ?? null }));
-    sleepStatus.textContent = results.some(result => result.status === 'rejected')
-      ? 'Could not load all sleep data.'
+  function refreshPlot() {
+    const results = session.results;
+    const loading = dates.some(date => !results.has(date));
+    rows = dates.map(date => ({ date, minutes: results.get(date)?.value ?? null }));
+    sleepStatus.textContent = loading ? 'Loading sleep data…'
+      : dates.some(date => results.get(date)?.status === 'rejected') ? 'Could not load all sleep data.'
       : rows.every(row => row.minutes === null) ? 'No sleep data for this period.' : '';
-    plot.setAttribute('aria-busy', 'false');
+    plot.setAttribute('aria-busy', String(loading));
     draw();
-    const todayIndex = range.indexOf(picker.max);
-    viewport.scrollLeft = todayIndex < 0 ? 0 : viewport.scrollWidth * (todayIndex + 1) / range.length - viewport.clientWidth + 24;
+  }
+
+  async function load(active) {
+    if (active.loading) return;
+    active.loading = true;
+    try {
+      while (session === active) {
+        const pending = dates.filter(date => !active.results.has(date)).slice(-12);
+        if (!pending.length) break;
+        const results = await Promise.allSettled(pending.map(date => active.read(date)));
+        pending.forEach((date, i) => active.results.set(date, results[i]));
+      }
+    } finally {
+      active.loading = false;
+      if (session === active) refreshPlot();
+    }
   }
 
   window.CalendarMood = {
@@ -152,22 +161,28 @@
       const mood = moods[window.CalendarCloud?.moods()[date] - 1];
       return mood && { key: 'mood', symbol: mood.symbol, label: 'Mood · ' + mood.label };
     },
-    setRange(days, today) {
-      const newDay = picker.max !== today;
+    updateToday(today) {
       if (!picker.value || picker.value === picker.max) picker.value = today;
       picker.max = today;
       updateButtons();
-      if (!newDay && days[0] === dates[0] && days.length === dates.length) return;
-      dates = days;
-      void load();
+    },
+    updateRange({ end, length }) {
+      if (!session || (dates.at(-1) === end && dates.length === length)) return;
+      dates = Array.from({ length }, (_, index) => window.CalendarInsightsModel.shift(end, index + 1 - length));
+      for (const [date, result] of session.results) {
+        if (result.status === 'rejected') session.results.delete(date);
+      }
+      refreshPlot();
+      void load(session);
     },
     connectSleep(read) {
-      session = read ? { read } : null;
+      session = read ? { read, results: new Map() } : null;
+      dates = [];
       rows = [];
       card.hidden = !read;
       plot.replaceChildren();
       reading.textContent = sleepStatus.textContent = '';
-      void load();
+      if (session) this.updateRange(window.CalendarInsights.getRange());
     },
   };
 
