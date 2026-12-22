@@ -6,15 +6,15 @@
 
   const $ = id => document.getElementById('cardio-' + id);
   const plots = $('plots'), status = $('status');
-  const restingPlot = $('resting-plot'), vo2Plot = $('vo2-plot');
+  const plot = $('plot');
   const shortDate = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' });
   const fullDate = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
   const atNoon = date => new Date(date + 'T12:00:00');
   const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
   const hasValue = value => Number.isFinite(value) && value > 0;
   const firstWearDate = '2026-12-19';
-  const left = 42, right = 16, top = 9, bottom = 118;
-  let session, rows = [], selected = -1, width = 0, guides = [], pinned = false;
+  const left = 42, right = 42, top = 9, bottom = 118;
+  let session, rows = [], selected = -1, width = 0, guide, markers = [], pinned = false;
 
   function svg(parent, tag, attrs, value) {
     const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
@@ -39,62 +39,49 @@
 
   const x = index => left + (rows.length === 1 ? 0.5 : index / (rows.length - 1)) * (width - left - right);
 
-  function drawPanel(panel, key) {
-    const withDates = key === 'vo2';
-    panel.setAttribute('viewBox', `0 0 ${width} ${withDates ? 145 : 125}`);
-    panel.replaceChildren();
-    const scale = domain(key);
-    for (const tick of scale?.ticks || []) {
+  function drawAxis(scale, key, grid) {
+    const isLeft = key === 'average';
+    const edge = isLeft ? left : width - right;
+    svg(plot, 'line', { x1: edge, x2: edge, y1: top, y2: bottom, class: 'cardio-gridline' });
+    for (const tick of scale.ticks) {
       const y = scale.y(tick);
-      svg(panel, 'line', { x1: left, x2: width - right, y1: y, y2: y, class: 'cardio-gridline' });
-      svg(panel, 'text', { x: left - 7, y, 'text-anchor': 'end', 'dominant-baseline': 'middle' }, number.format(tick));
+      if (grid) svg(plot, 'line', { x1: left, x2: width - right, y1: y, y2: y, class: 'cardio-gridline' });
+      svg(plot, 'text', {
+        x: edge + (isLeft ? -7 : 7), y, 'text-anchor': isLeft ? 'end' : 'start',
+        'dominant-baseline': 'middle', class: `cardio-axis-${key}`,
+      }, number.format(tick));
     }
-    svg(panel, 'path', { d: `M${left} ${top}V${bottom}H${width - right}`, class: 'cardio-gridline' });
-    if (scale && withDates) {
-      rows.forEach((row, i) => {
-        if (row.vo2 !== null) svg(panel, 'circle', { cx: x(i), cy: scale.y(row.vo2), r: 4, class: 'cardio-estimate' });
-      });
-    }
-    if (scale && !withDates) {
-      let path = '', connected = false;
-      rows.forEach((row, i) => {
-        if (row.average === null) {
-          connected = false;
-          return;
-        }
-        const y = scale.y(row.average);
-        path += `${connected ? 'L' : 'M'}${x(i)} ${y}`;
-        if (!connected && rows[i + 1]?.average == null) {
-          svg(panel, 'circle', { cx: x(i), cy: y, r: 2, class: 'cardio-average-point' });
-        }
-        connected = true;
-      });
-      svg(panel, 'path', { d: path, class: 'cardio-average' });
-    }
-    if (withDates) {
-      const ticks = Math.min(rows.length, 7, Math.max(2, Math.floor((width - left - right) / 68) + 1));
-      for (let i = 0; i < ticks; i++) {
-        const index = ticks === 1 ? 0 : Math.round(i * (rows.length - 1) / (ticks - 1));
-        const anchor = ticks === 1 ? 'middle' : i === 0 ? 'start' : i === ticks - 1 ? 'end' : 'middle';
-        svg(panel, 'text', { x: x(index), y: 137, 'text-anchor': anchor }, shortDate.format(atNoon(rows[index].date)));
+  }
+
+  function drawAverage(scale) {
+    let path = '', connected = false;
+    rows.forEach((row, i) => {
+      if (row.average === null) {
+        connected = false;
+        return;
       }
-    }
-    const guide = svg(panel, 'line', { y1: top, y2: bottom, class: 'cardio-guide' });
-    const marker = svg(panel, 'circle', { r: 4, class: `cardio-marker cardio-marker-${key}` });
-    return { guide, marker, scale, key };
+      const y = scale.y(row.average);
+      path += `${connected ? 'L' : 'M'}${x(i)} ${y}`;
+      if (!connected && rows[i + 1]?.average == null) {
+        svg(plot, 'circle', { cx: x(i), cy: y, r: 2, class: 'cardio-average-point' });
+      }
+      connected = true;
+    });
+    svg(plot, 'path', { d: path, class: 'cardio-average' });
   }
 
   function highlight(index) {
     selected = index;
     const row = rows[index], reading = $('reading');
-    for (const { guide, marker, scale, key } of guides) {
+    const coordinate = x(index);
+    if (guide) {
       guide.style.display = row ? '' : 'none';
-      const value = row?.[key];
-      marker.style.display = hasValue(value) ? '' : 'none';
-      if (!row) continue;
-      const coordinate = x(index);
       guide.setAttribute('x1', coordinate);
       guide.setAttribute('x2', coordinate);
+    }
+    for (const { marker, scale, key } of markers) {
+      const value = row?.[key];
+      marker.style.display = hasValue(value) ? '' : 'none';
       if (hasValue(value)) {
         marker.setAttribute('cx', coordinate);
         marker.setAttribute('cy', scale.y(value));
@@ -107,7 +94,7 @@
     const values = [];
     if (row.resting !== null) values.push(`${number.format(row.resting)} bpm daily`);
     if (row.average !== null) values.push(`${number.format(row.average)} bpm 7-day avg`);
-    if (row.vo2 !== null) values.push(`${number.format(row.vo2)} mL/kg/min VO₂ max`);
+    if (row.vo2 !== null) values.push(`${number.format(row.vo2)} mL/kg/min ${row.useRunning ? 'running VO₂ max' : 'VO₂ max'}`);
     const date = document.createElement('time');
     date.dateTime = row.date;
     date.textContent = fullDate.format(atNoon(row.date));
@@ -118,7 +105,27 @@
     if (!rows.length || plots.hidden) return;
     width = Math.round(plots.clientWidth);
     if (width <= left + right) return;
-    guides = [drawPanel(restingPlot, 'average'), drawPanel(vo2Plot, 'vo2')];
+    plot.setAttribute('viewBox', `0 0 ${width} 145`);
+    plot.replaceChildren();
+    const average = domain('average'), vo2 = domain('vo2');
+    if (average) drawAxis(average, 'average', true);
+    if (vo2) drawAxis(vo2, 'vo2', !average);
+    svg(plot, 'line', { x1: left, x2: width - right, y1: bottom, y2: bottom, class: 'cardio-gridline' });
+    if (average) drawAverage(average);
+    if (vo2) {
+      rows.forEach((row, i) => {
+        if (row.vo2 !== null) svg(plot, 'circle', { cx: x(i), cy: vo2.y(row.vo2), r: 4, class: 'cardio-estimate' });
+      });
+    }
+    const ticks = Math.min(rows.length, 7, Math.max(2, Math.floor((width - left - right) / 68) + 1));
+    for (let i = 0; i < ticks; i++) {
+      const index = ticks === 1 ? 0 : Math.round(i * (rows.length - 1) / (ticks - 1));
+      svg(plot, 'text', { x: x(index), y: 137, 'text-anchor': 'middle' }, shortDate.format(atNoon(rows[index].date)));
+    }
+    guide = svg(plot, 'line', { y1: top, y2: bottom, class: 'cardio-guide' });
+    markers = Object.entries({ average, vo2 }).filter(([, scale]) => scale).map(([key, scale]) => ({
+      key, scale, marker: svg(plot, 'circle', { r: 4, class: `cardio-marker cardio-marker-${key}` }),
+    }));
     highlight(selected);
   }
 
@@ -130,20 +137,18 @@
     return Math.min(rows.length - 1, Math.max(0, index));
   }
 
-  for (const panel of [restingPlot, vo2Plot]) {
-    panel.addEventListener('pointermove', event => {
-      if (event.pointerType !== 'touch' && !pinned) {
-        const index = pointAt(event);
-        if (index !== selected) highlight(index);
-      }
-    });
-    panel.addEventListener('pointerleave', () => { if (!pinned) highlight(-1); });
-    panel.addEventListener('click', event => {
+  plot.addEventListener('pointermove', event => {
+    if (event.pointerType !== 'touch' && !pinned) {
       const index = pointAt(event);
-      pinned = !pinned || index !== selected;
-      highlight(pinned ? index : -1);
-    });
-  }
+      if (index !== selected) highlight(index);
+    }
+  });
+  plot.addEventListener('pointerleave', () => { if (!pinned) highlight(-1); });
+  plot.addEventListener('click', event => {
+    const index = pointAt(event);
+    pinned = !pinned || index !== selected;
+    highlight(pinned ? index : -1);
+  });
   plots.addEventListener('keydown', event => {
     if (event.key === 'Escape') {
       pinned = false;
@@ -172,10 +177,8 @@
       ? `Latest daily reading · ${number.format(resting.resting)} bpm`
       : !missing ? 'No resting heart rate readings in this range' : '';
     $('vo2-latest').textContent = vo2
-      ? `Latest estimate · ${number.format(vo2.vo2)} mL/kg/min · ${fullDate.format(atNoon(vo2.date))}`
-      : '';
-    $('vo2-empty').textContent = 'No VO₂ max estimates in this range';
-    $('vo2-empty').hidden = !!vo2 || missing;
+      ? `${vo2.useRunning ? 'Running estimate' : 'Latest reading'} · ${number.format(vo2.vo2)} mL/kg/min · ${fullDate.format(atNoon(vo2.date))}`
+      : !missing ? 'No VO₂ max readings in this range' : '';
     draw();
   }
 
@@ -218,7 +221,8 @@
       session = null;
       highlight(-1);
       rows = [];
-      guides = [];
+      guide = undefined;
+      markers = [];
       pinned = false;
       plots.hidden = true;
       card.hidden = !read;
@@ -226,9 +230,7 @@
       status.textContent = '';
       $('resting-latest').textContent = '';
       $('vo2-latest').textContent = '';
-      $('vo2-empty').textContent = '';
-      restingPlot.replaceChildren();
-      vo2Plot.replaceChildren();
+      plot.replaceChildren();
       if (!read) return;
       session = { read, readings: new Map() };
       updateRange(window.CalendarInsights.getRange());

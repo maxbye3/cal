@@ -225,7 +225,11 @@ async function connect(user) {
   const canReadHealth = owner(user) && user.uid;
   window.CalendarCardio?.connect(canReadHealth ? async date => {
     const report = await healthDay(date);
-    return { resting: report?.heart?.restingBpm, vo2: report?.activity?.vo2MaxMlKgMin };
+    return {
+      resting: report?.heart?.restingBpm,
+      vo2: report?.activity?.vo2MaxMlKgMin,
+      runningVo2: report?.activity?.runningVo2MaxMlKgMin,
+    };
   } : null);
   window.CalendarMood?.connectSleep(canReadHealth ? async date => {
     const report = await healthDay(date);

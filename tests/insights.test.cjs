@@ -7,16 +7,18 @@ const snapshot = (extra = {}) => model.build({ completions: {}, entries: {}, eve
 test('cardio averages use six calendar days of lookback and preserve sparse estimates', () => {
   const readings = new Map([
     ['2026-10-23', { resting: 60 }],
-    ['2026-10-25', { resting: 56, vo2: 43.5 }],
-    ['2026-10-28', { resting: null, vo2: 44 }],
+    ['2026-10-25', { resting: 56, vo2: 43.5, runningVo2: 41 }],
+    ['2026-10-28', { resting: null, vo2: 0, runningVo2: 44 }],
   ]);
   const wide = model.cardioDays(readings, '2026-11-02', 12);
   const narrow = model.cardioDays(readings, '2026-11-02', 9);
   assert.deepEqual(narrow, wide.slice(3));
-  assert.deepEqual(narrow[0], { date: '2026-10-25', average: 58, resting: 56, vo2: 43.5 });
+  assert.deepEqual(narrow[0], { date: '2026-10-25', average: 58, resting: 56, vo2: 43.5, useRunning: false });
   assert.deepEqual(narrow.filter(day => day.vo2 !== null).map(day => day.date), ['2026-10-25', '2026-10-28']);
+  assert.equal(narrow[3].vo2, 44);
+  assert.equal(narrow[3].useRunning, true);
   assert.equal(narrow[5].average, 56);
-  assert.deepEqual(narrow.at(-1), { date: '2026-11-02', average: null, resting: null, vo2: null });
+  assert.deepEqual(narrow.at(-1), { date: '2026-11-02', average: null, resting: null, vo2: null, useRunning: false });
   const restingOnly = model.cardioDays(new Map([['2026-11-02', { resting: 56 }]]), '2026-11-02', 7);
   assert.ok(restingOnly.every(day => day.vo2 === null));
   assert.equal(restingOnly.at(-1).average, 56);
