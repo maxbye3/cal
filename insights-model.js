@@ -51,13 +51,11 @@
     ] },
     { key: 'productivity', label: 'Productivity', icon: 'checklist', habits: [
       { key: 'todo', label: 'Tasks', sources: ['todo'], goal: 7 * taskDailyGoal, dailyTarget: taskDailyGoal, readiness: 'todosLoaded' },
-      { key: 'pomodoro', label: 'Pomodoro', sources: ['pomodoro'], goal: 5, pace: 'pomodoro' },
     ] },
   ];
   const paceSchedules = {
     daily: [1, 2, 3, 4, 5, 6, 7],
     exercise: [0, 0, 1, 1, 2, 2, 3],
-    pomodoro: [1, 2, 3, 4, 5, 5, 5],
   };
   const dateKey = value => {
     const d = value instanceof Date ? value : new Date(value);
