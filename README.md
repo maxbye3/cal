@@ -72,4 +72,4 @@ Weekday counts, completion-time heatmaps, daily timelines, weekly totals clipped
 
 `insights-model.js` contains the calculations, tested for date boundaries, DST, unknown history, time bins, weekly totals and source availability. Browser integration checks cover layout, live snapshots, source errors, sign-out clearing and read-only chart interactions.
 
-Capsules reset automatically after collection. Sushi, ramen, Mount Fuji and ikebana unlock after another 7, 14, 30 or 60 consecutive stamped days respectively, counted after their most recent collection date. Each card shows the remaining stamped days; missed days reset progress. Existing uncollected capsules remain available, and original rewards and recurring collection records remain in Firebase.
+Capsules reset automatically after collection. Sushi, ramen, Glowforge material and ikebana unlock after another 7, 14, 30 or 60 consecutive stamped days respectively, counted after their most recent collection date. Each card shows the remaining stamped days; missed days reset progress. Existing uncollected capsules remain available, and original rewards and recurring collection records remain in Firebase.

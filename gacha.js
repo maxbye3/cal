@@ -4,7 +4,7 @@
   const STORAGE_KEY = 'katakana-quest-gacha-v1';
   const REWARDS = [
     { id: 'ramen', days: 14, name: 'Ramen' },
-    { id: 'fuji', days: 30, name: 'Mount Fuji' },
+    { id: 'fuji', days: 30, name: 'Glowforge material' },
     { id: 'ikebana', days: 60, name: 'Ikebana' },
   ];
   const elements = {
