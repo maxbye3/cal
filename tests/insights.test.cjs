@@ -4,23 +4,22 @@ const {execFileSync} = require('node:child_process');
 const path = require('node:path');
 const model = require('../insights-model.js');
 const snapshot = (extra = {}) => model.build({ completions: {}, entries: {}, events: [], todosLoaded: true, ...extra });
-test('cardio averages use six calendar days of lookback and preserve sparse estimates', () => {
+test('cardio averages use six calendar days of lookback and preserve sparse overnight HRV readings', () => {
   const readings = new Map([
     ['2026-10-23', { resting: 60 }],
-    ['2026-10-25', { resting: 56, vo2: 43.5, runningVo2: 41 }],
-    ['2026-10-28', { resting: null, vo2: 0, runningVo2: 44 }],
+    ['2026-10-25', { resting: 56, hrv: 43.5 }],
+    ['2026-10-28', { resting: null, hrv: 44 }],
   ]);
   const wide = model.cardioDays(readings, '2026-11-02', 12);
   const narrow = model.cardioDays(readings, '2026-11-02', 9);
   assert.deepEqual(narrow, wide.slice(3));
-  assert.deepEqual(narrow[0], { date: '2026-10-25', average: 58, resting: 56, vo2: 43.5, useRunning: false });
-  assert.deepEqual(narrow.filter(day => day.vo2 !== null).map(day => day.date), ['2026-10-25', '2026-10-28']);
-  assert.equal(narrow[3].vo2, 44);
-  assert.equal(narrow[3].useRunning, true);
+  assert.deepEqual(narrow[0], { date: '2026-10-25', average: 58, resting: 56, hrv: 43.5 });
+  assert.deepEqual(narrow.filter(day => day.hrv !== null).map(day => day.date), ['2026-10-25', '2026-10-28']);
+  assert.equal(narrow[3].hrv, 44);
   assert.equal(narrow[5].average, 56);
-  assert.deepEqual(narrow.at(-1), { date: '2026-11-02', average: null, resting: null, vo2: null, useRunning: false });
+  assert.deepEqual(narrow.at(-1), { date: '2026-11-02', average: null, resting: null, hrv: null });
   const restingOnly = model.cardioDays(new Map([['2026-11-02', { resting: 56 }]]), '2026-11-02', 7);
-  assert.ok(restingOnly.every(day => day.vo2 === null));
+  assert.ok(restingOnly.every(day => day.hrv === null));
   assert.equal(restingOnly.at(-1).average, 56);
 });
 test('periods use complete civil dates, count each activity once, and keep unknown spokes', () => {

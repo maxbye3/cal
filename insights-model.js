@@ -304,13 +304,11 @@
         sum += value;
         count++;
       }
-      const { resting, vo2, runningVo2 } = readings.get(date) || {};
-      const useRunning = !positive(vo2) && positive(runningVo2);
+      const { resting, hrv } = readings.get(date) || {};
       return {
         date, average: count ? sum / count : null,
         resting: positive(resting) ? resting : null,
-        vo2: useRunning ? runningVo2 : positive(vo2) ? vo2 : null,
-        useRunning,
+        hrv: positive(hrv) ? hrv : null,
       };
     });
   }

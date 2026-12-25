@@ -7,6 +7,12 @@
   const $ = id => document.getElementById('cardio-' + id);
   const plots = $('plots'), status = $('status');
   const plot = $('plot');
+  const readMore = $('read-more'), more = $('more');
+  readMore.addEventListener('click', () => {
+    more.hidden = !more.hidden;
+    readMore.setAttribute('aria-expanded', String(!more.hidden));
+    readMore.textContent = more.hidden ? 'Read more.' : 'Read less.';
+  });
   const shortDate = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' });
   const fullDate = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
   const atNoon = date => new Date(date + 'T12:00:00');
@@ -94,7 +100,7 @@
     const values = [];
     if (row.resting !== null) values.push(`${number.format(row.resting)} bpm daily`);
     if (row.average !== null) values.push(`${number.format(row.average)} bpm 7-day avg`);
-    if (row.vo2 !== null) values.push(`${number.format(row.vo2)} mL/kg/min ${row.useRunning ? 'running VO₂ max' : 'VO₂ max'}`);
+    if (row.hrv !== null) values.push(`${number.format(row.hrv)} ms HRV`);
     const date = document.createElement('time');
     date.dateTime = row.date;
     date.textContent = fullDate.format(atNoon(row.date));
@@ -107,14 +113,14 @@
     if (width <= left + right) return;
     plot.setAttribute('viewBox', `0 0 ${width} 145`);
     plot.replaceChildren();
-    const average = domain('average'), vo2 = domain('vo2');
+    const average = domain('average'), hrv = domain('hrv');
     if (average) drawAxis(average, 'average', true);
-    if (vo2) drawAxis(vo2, 'vo2', !average);
+    if (hrv) drawAxis(hrv, 'hrv', !average);
     svg(plot, 'line', { x1: left, x2: width - right, y1: bottom, y2: bottom, class: 'cardio-gridline' });
     if (average) drawAverage(average);
-    if (vo2) {
+    if (hrv) {
       rows.forEach((row, i) => {
-        if (row.vo2 !== null) svg(plot, 'circle', { cx: x(i), cy: vo2.y(row.vo2), r: 4, class: 'cardio-estimate' });
+        if (row.hrv !== null) svg(plot, 'circle', { cx: x(i), cy: hrv.y(row.hrv), r: 4, class: 'cardio-hrv-point' });
       });
     }
     const ticks = Math.min(rows.length, 7, Math.max(2, Math.floor((width - left - right) / 68) + 1));
@@ -123,7 +129,7 @@
       svg(plot, 'text', { x: x(index), y: 137, 'text-anchor': 'middle' }, shortDate.format(atNoon(rows[index].date)));
     }
     guide = svg(plot, 'line', { y1: top, y2: bottom, class: 'cardio-guide' });
-    markers = Object.entries({ average, vo2 }).filter(([, scale]) => scale).map(([key, scale]) => ({
+    markers = Object.entries({ average, hrv }).filter(([, scale]) => scale).map(([key, scale]) => ({
       key, scale, marker: svg(plot, 'circle', { r: 4, class: `cardio-marker cardio-marker-${key}` }),
     }));
     highlight(selected);
@@ -172,13 +178,13 @@
     selected = rows.findIndex(row => row.date === selectedDate);
     if (selected < 0) pinned = false;
     const resting = rows.findLast(row => row.resting !== null);
-    const vo2 = rows.findLast(row => row.vo2 !== null);
+    const hrv = rows.findLast(row => row.hrv !== null);
     $('resting-latest').textContent = resting
       ? `Latest daily reading · ${number.format(resting.resting)} bpm`
       : !missing ? 'No resting heart rate readings in this range' : '';
-    $('vo2-latest').textContent = vo2
-      ? `${vo2.useRunning ? 'Running estimate' : 'Latest reading'} · ${number.format(vo2.vo2)} mL/kg/min · ${fullDate.format(atNoon(vo2.date))}`
-      : !missing ? 'No VO₂ max readings in this range' : '';
+    $('hrv-latest').textContent = hrv
+      ? `Latest overnight reading · ${number.format(hrv.hrv)} ms · ${fullDate.format(atNoon(hrv.date))}`
+      : !missing ? 'No HRV readings in this range' : '';
     draw();
   }
 
@@ -229,7 +235,7 @@
       status.hidden = true;
       status.textContent = '';
       $('resting-latest').textContent = '';
-      $('vo2-latest').textContent = '';
+      $('hrv-latest').textContent = '';
       plot.replaceChildren();
       if (!read) return;
       session = { read, readings: new Map() };

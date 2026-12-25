@@ -240,26 +240,40 @@
 }
 .cardio-resting-label { color: var(--teal-dark); }
 .cardio-resting-label::before { width: 12px; height: 2px; }
-.cardio-vo2-label { color: var(--cardio-vo2); }
-.cardio-vo2-label::before { width: 8px; height: 8px; border-radius: 50%; }
+.cardio-hrv-label { color: var(--cardio-hrv); }
+.cardio-hrv-label::before { width: 8px; height: 8px; border-radius: 50%; }
 .cardio-metric span, .cardio-latest, .cardio-reading {
   font-size: 12px;
   color: var(--muted);
 }
 .cardio-latest { margin: 0; font-variant-numeric: tabular-nums; }
-#cardio-plots { --cardio-vo2: #4569a8; }
+#cardio-plots { --cardio-hrv: #4569a8; }
 #cardio-plots:focus-visible { outline: 3px solid var(--teal-dark); outline-offset: 5px; }
 #cardio-plot { margin-top: 8px; cursor: crosshair; }
 #cardio-plots svg text { font-size: 11px; fill: var(--muted); }
 #cardio-plots .cardio-axis-average { fill: var(--teal-dark); }
-#cardio-plots .cardio-axis-vo2 { fill: var(--cardio-vo2); }
+#cardio-plots .cardio-axis-hrv { fill: var(--cardio-hrv); }
 .cardio-gridline { fill: none; stroke: var(--line); }
 .cardio-average { fill: none; stroke: var(--teal-dark); stroke-width: 2; stroke-linejoin: round; }
 .cardio-average-point { fill: var(--teal-dark); }
-.cardio-estimate { fill: var(--cardio-vo2); }
+.cardio-hrv-point { fill: var(--cardio-hrv); }
 .cardio-guide { stroke: var(--muted); stroke-dasharray: 3 3; }
 .cardio-marker { fill: white; stroke-width: 2; }
 .cardio-marker-average { stroke: var(--teal-dark); }
-.cardio-marker-vo2 { stroke: var(--cardio-vo2); }
+.cardio-marker-hrv { stroke: var(--cardio-hrv); }
 .cardio-reading { min-height: 2.8em; margin: 8px 0 0; line-height: 1.4; }
 .cardio-reading time { color: var(--ink); font-weight: 700; }
+
+.cardio-explanation { font-size: 13px; line-height: 1.5; }
+.cardio-explanation p { margin: 0; }
+#cardio-more p { margin-top: 8px; }
+#cardio-read-more {
+  appearance: none;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--teal-dark);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}

@@ -227,8 +227,7 @@ async function connect(user) {
     const report = await healthDay(date);
     return {
       resting: report?.heart?.restingBpm,
-      vo2: report?.activity?.vo2MaxMlKgMin,
-      runningVo2: report?.activity?.runningVo2MaxMlKgMin,
+      hrv: report?.overnight?.hrvRmssdMs,
     };
   } : null);
   window.CalendarMood?.connectSleep(canReadHealth ? async date => {
