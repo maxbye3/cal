@@ -128,6 +128,30 @@ test('streak leaderboard keeps smaller rankings distinct and includes inactive l
   assert.deepEqual(shortest.map(({ key, run }) => [key, run]), [['flossing', 0], ['quietMoment', 1]]);
   assert.deepEqual(model.streakLeaderboard(data, '2026-11-30', 7), { longest: [], shortest: [] });
 });
+test('weekly check-in streaks count one per Monday–Sunday week and allow an open week', () => {
+  const data = snapshot({ completions: {
+    ramen: ['2026-12-06', '2026-12-14', '2026-12-20', '2026-12-23'],
+    journalCompilation: ['2026-12-13', '2026-12-14', '2026-12-27'],
+  } });
+  const streak = (key, end) => model.compare(data, end, 7).find(activity => activity.key === key);
+  assert.equal(streak('ramen', '2026-12-22').run, 1);
+  assert.equal(streak('ramen', '2026-12-23').run, 2);
+  assert.equal(streak('ramen', '2027-01-04').run, 0);
+  assert.equal(streak('journalCompilation', '2026-12-26').run, 2);
+  assert.equal(streak('journalCompilation', '2026-12-27').run, 3);
+});
+test('Pomodoro streaks skip weekends and stop at a missing weekday', () => {
+  const data = snapshot({ completions: {
+    pomodoro: ['2026-12-10', '2026-12-11', '2026-12-12', '2026-12-14', '2026-12-16'],
+    creatine: ['2026-12-11'],
+  } });
+  const streak = (key, end) => model.compare(data, end, 7).find(activity => activity.key === key).run;
+  assert.equal(streak('pomodoro', '2026-12-13'), 2);
+  assert.equal(streak('pomodoro', '2026-12-14'), 3);
+  assert.equal(streak('pomodoro', '2026-12-15'), 0);
+  assert.equal(streak('pomodoro', '2026-12-16'), 1);
+  assert.equal(streak('creatine', '2026-12-12'), 0);
+});
 test('civil date shifts cross DST and timestamps group in the browser timezone', () => {
   const modulePath=path.resolve(__dirname,'../insights-model.js');
   const script=`const m=require(${JSON.stringify(modulePath)});const d=m.build({todosLoaded:true,events:[{kind:'todo',completedAt:Date.parse('2026-12-11T01:30:00Z')}]});process.stdout.write(JSON.stringify({date:d.events[0].date,hour:d.events[0].hour,shift:m.shift('2026-03-07',2),days:m.days(d,'2026-03-10',7).map(r=>r.date)}))`;

@@ -11,14 +11,14 @@
     { key: 'countries', label: 'Countries', icon: 'globe' },
     { key: 'flossing', label: 'Flossing', icon: 'tooth' },
     { key: 'creatine', label: 'Supplement', icon: 'pill' },
-    { key: 'ramen', label: 'Ramen video', icon: 'ramen' },
-    { key: 'journalCompilation', label: 'Journal compilation', icon: 'book' },
+    { key: 'ramen', label: 'Ramen video', icon: 'ramen', streakUnit: 'week' },
+    { key: 'journalCompilation', label: 'Journal compilation', icon: 'book', streakUnit: 'week' },
     { key: 'burns', label: 'Burns practice', icon: 'haggis' },
     { key: 'katakana', label: 'Katakana', symbol: 'カ' },
     { key: 'listening', label: 'N5 listening', symbol: '♪' },
     { key: 'kanji', label: 'Kanji', symbol: '漢' },
     { key: 'todo', label: 'Tasks completed', icon: 'checklist' },
-    { key: 'pomodoro', label: 'Pomodoro focus', icon: 'tomato' },
+    { key: 'pomodoro', label: 'Pomodoro focus', icon: 'tomato', streakUnit: 'weekday' },
     { key: 'journal', label: 'Journal entry', icon: 'journal' },
   ];
   const dailyLabels = {
@@ -220,13 +220,34 @@
       };
     });
   }
+  function currentStreak(data, { key, streakUnit }, end) {
+    const done = date => data.rows.get(date)?.active.has(key);
+    if (streakUnit === 'week') {
+      let monday = shift(end, -weekday(end));
+      const weekDone = through => {
+        for (let date = through; date >= monday; date = shift(date, -1)) {
+          if (done(date)) return true;
+        }
+        return false;
+      };
+      // The current week is still open, so only count it if it has a check-in.
+      let run = Number(weekDone(end));
+      for (monday = shift(monday, -7); weekDone(shift(monday, 6)); monday = shift(monday, -7)) run++;
+      return run;
+    }
+
+    let run = 0;
+    for (let date = end; ; date = shift(date, -1)) {
+      if (streakUnit === 'weekday' && weekday(date) >= 5) continue;
+      if (!done(date)) return run;
+      run++;
+    }
+  }
   function compare(data, end, length) {
     const recent = days(data, end, length), previous = days(data, shift(end, -length), length);
     return activities.map((a, index) => {
       const known = available(data, a.key), now = recent.filter(r => r.active.has(a.key)).length, old = previous.filter(r => r.active.has(a.key)).length;
-      let run = 0;
-      for (let date = end; data.rows.get(date)?.active.has(a.key); date = shift(date, -1)) run++;
-      return { ...a, index, now: known ? now : null, old: known ? old : null, change: known ? (now - old) / length * 100 : null, run: known ? run : null };
+      return { ...a, index, now: known ? now : null, old: known ? old : null, change: known ? (now - old) / length * 100 : null, run: known ? currentStreak(data, a, end) : null };
     });
   }
   function streakLeaderboard(data, end, length) {

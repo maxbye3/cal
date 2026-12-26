@@ -396,8 +396,8 @@
       for (const activity of activities) {
         const item = element('li');
         const row = element('div', undefined, 'insights-streak-row');
-        const days = activity.run + (activity.run === 1 ? ' day' : ' days');
-        row.append(element('span', activity.label), element('strong', days));
+        const unit = activity.streakUnit || 'day';
+        row.append(element('span', activity.label), element('strong', `${activity.run} ${unit}${activity.run === 1 ? '' : 's'}`));
         item.appendChild(row);
         list.appendChild(item);
       }
