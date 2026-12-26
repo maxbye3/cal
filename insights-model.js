@@ -318,18 +318,25 @@
   function cardioDays(readings, end, length) {
     return Array.from({ length }, (_, index) => {
       const date = shift(end, index - length + 1);
-      let sum = 0, count = 0;
+      let sum = 0, count = 0, hrvSum = 0, hrvNights = 0;
       for (let offset = 0; offset < 7; offset++) {
-        const value = readings.get(shift(date, -offset))?.resting;
-        if (!positive(value)) continue;
-        sum += value;
-        count++;
+        const { resting, hrv } = readings.get(shift(date, -offset)) || {};
+        if (positive(resting)) {
+          sum += resting;
+          count++;
+        }
+        if (positive(hrv)) {
+          hrvSum += hrv;
+          hrvNights++;
+        }
       }
       const { resting, hrv } = readings.get(date) || {};
       return {
         date, average: count ? sum / count : null,
         resting: positive(resting) ? resting : null,
         hrv: positive(hrv) ? hrv : null,
+        hrvAverage: hrvNights >= 3 ? hrvSum / hrvNights : null,
+        hrvNights,
       };
     });
   }

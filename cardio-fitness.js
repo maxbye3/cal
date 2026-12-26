@@ -30,8 +30,8 @@
     return node;
   }
 
-  function domain(key) {
-    const values = rows.map(row => row[key]).filter(hasValue);
+  function domain(...keys) {
+    const values = rows.flatMap(row => keys.map(key => row[key])).filter(hasValue);
     if (!values.length) return null;
     const min = Math.min(...values), max = Math.max(...values);
     const rough = Math.max(1, (max - min) / 3);
@@ -59,21 +59,21 @@
     }
   }
 
-  function drawAverage(scale) {
+  function drawAverage(scale, key, style) {
     let path = '', connected = false;
     rows.forEach((row, i) => {
-      if (row.average === null) {
+      if (row[key] === null) {
         connected = false;
         return;
       }
-      const y = scale.y(row.average);
+      const y = scale.y(row[key]);
       path += `${connected ? 'L' : 'M'}${x(i)} ${y}`;
-      if (!connected && rows[i + 1]?.average == null) {
-        svg(plot, 'circle', { cx: x(i), cy: y, r: 2, class: 'cardio-average-point' });
+      if (!connected && rows[i + 1]?.[key] == null) {
+        svg(plot, 'circle', { cx: x(i), cy: y, r: 2, class: `${style}-point` });
       }
       connected = true;
     });
-    svg(plot, 'path', { d: path, class: 'cardio-average' });
+    svg(plot, 'path', { d: path, class: style });
   }
 
   function highlight(index) {
@@ -100,7 +100,8 @@
     const values = [];
     if (row.resting !== null) values.push(`${number.format(row.resting)} bpm daily`);
     if (row.average !== null) values.push(`${number.format(row.average)} bpm 7-day avg`);
-    if (row.hrv !== null) values.push(`${number.format(row.hrv)} ms HRV`);
+    if (row.hrv !== null) values.push(`${number.format(row.hrv)} ms nightly HRV`);
+    if (row.hrvAverage !== null) values.push(`${number.format(row.hrvAverage)} ms 7-day HRV avg (${row.hrvNights} nights)`);
     const date = document.createElement('time');
     date.dateTime = row.date;
     date.textContent = fullDate.format(atNoon(row.date));
@@ -113,12 +114,13 @@
     if (width <= left + right) return;
     plot.setAttribute('viewBox', `0 0 ${width} 145`);
     plot.replaceChildren();
-    const average = domain('average'), hrv = domain('hrv');
+    const average = domain('average'), hrv = domain('hrv', 'hrvAverage');
     if (average) drawAxis(average, 'average', true);
     if (hrv) drawAxis(hrv, 'hrv', !average);
     svg(plot, 'line', { x1: left, x2: width - right, y1: bottom, y2: bottom, class: 'cardio-gridline' });
-    if (average) drawAverage(average);
+    if (average) drawAverage(average, 'average', 'cardio-average');
     if (hrv) {
+      drawAverage(hrv, 'hrvAverage', 'cardio-hrv-average');
       rows.forEach((row, i) => {
         if (row.hrv !== null) svg(plot, 'circle', { cx: x(i), cy: hrv.y(row.hrv), r: 4, class: 'cardio-hrv-point' });
       });
@@ -183,7 +185,7 @@
       ? `Latest daily reading · ${number.format(resting.resting)} bpm`
       : !missing ? 'No resting heart rate readings in this range' : '';
     $('hrv-latest').textContent = hrv
-      ? `Latest overnight reading · ${number.format(hrv.hrv)} ms · ${fullDate.format(atNoon(hrv.date))}`
+      ? `Latest nightly median · ${number.format(hrv.hrv)} ms · ${fullDate.format(atNoon(hrv.date))}`
       : !missing ? 'No HRV readings in this range' : '';
     draw();
   }

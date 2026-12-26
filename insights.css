@@ -256,7 +256,8 @@
 .cardio-gridline { fill: none; stroke: var(--line); }
 .cardio-average { fill: none; stroke: var(--teal-dark); stroke-width: 2; stroke-linejoin: round; }
 .cardio-average-point { fill: var(--teal-dark); }
-.cardio-hrv-point { fill: var(--cardio-hrv); }
+.cardio-hrv-average { fill: none; stroke: var(--cardio-hrv); stroke-width: 2; stroke-dasharray: 4 3; stroke-linejoin: round; }
+.cardio-hrv-point, .cardio-hrv-average-point { fill: var(--cardio-hrv); }
 .cardio-guide { stroke: var(--muted); stroke-dasharray: 3 3; }
 .cardio-marker { fill: white; stroke-width: 2; }
 .cardio-marker-average { stroke: var(--teal-dark); }

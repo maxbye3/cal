@@ -13,14 +13,26 @@ test('cardio averages use six calendar days of lookback and preserve sparse over
   const wide = model.cardioDays(readings, '2026-11-02', 12);
   const narrow = model.cardioDays(readings, '2026-11-02', 9);
   assert.deepEqual(narrow, wide.slice(3));
-  assert.deepEqual(narrow[0], { date: '2026-10-25', average: 58, resting: 56, hrv: 43.5 });
+  assert.deepEqual(narrow[0], { date: '2026-10-25', average: 58, resting: 56, hrv: 43.5, hrvAverage: null, hrvNights: 1 });
   assert.deepEqual(narrow.filter(day => day.hrv !== null).map(day => day.date), ['2026-10-25', '2026-10-28']);
   assert.equal(narrow[3].hrv, 44);
   assert.equal(narrow[5].average, 56);
-  assert.deepEqual(narrow.at(-1), { date: '2026-11-02', average: null, resting: null, hrv: null });
+  assert.deepEqual(narrow.at(-1), { date: '2026-11-02', average: null, resting: null, hrv: null, hrvAverage: null, hrvNights: 1 });
   const restingOnly = model.cardioDays(new Map([['2026-11-02', { resting: 56 }]]), '2026-11-02', 7);
   assert.ok(restingOnly.every(day => day.hrv === null));
   assert.equal(restingOnly.at(-1).average, 56);
+});
+test('the HRV trend averages at least three measured nights in the trailing seven dates', () => {
+  const readings = new Map([
+    ['2026-12-20', { hrv: 42 }],
+    ['2026-12-21', { hrv: 44 }],
+    ['2026-12-22', { hrv: 0 }],
+    ['2026-12-25', { hrv: 49 }],
+  ]);
+  const rows = model.cardioDays(readings, '2026-12-27', 4);
+  assert.deepEqual(rows.map(({ hrv, hrvAverage, hrvNights }) => [hrv, hrvAverage, hrvNights]), [
+    [null, null, 2], [49, 45, 3], [null, 45, 3], [null, null, 2],
+  ]);
 });
 test('periods use complete civil dates, count each activity once, and keep unknown spokes', () => {
   const data = snapshot({completions: {
