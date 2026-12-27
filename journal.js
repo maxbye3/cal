@@ -2,11 +2,25 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const dialog = $('journal-dialog'), input = $('journal-text'), status = $('journal-status');
+  const summarySection = $('journal-health-summary'), summaryText = $('journal-health-summary-text');
   let selected, baseline = '', saving = false, conflict = false;
   const entries = () => window.CalendarCloud?.entries() || {};
   const combine = (values, until) => Object.keys(values).filter(date => /^\d{4}-\d{2}-\d{2}$/.test(date) && date < until && typeof values[date] === 'string' && values[date].trim()).sort()
     .map(date => `${date}\n${values[date]}`).join('\n\n');
   const canEdit = () => window.CalendarCloud?.diaryReady === true;
+  function splitEntry(text) {
+    // The daily writer appends a standalone heading and summary to the entry.
+    const heading = /^(?:[ \t]*\r?\n)*[ \t]*(?:#{1,6}[ \t]+)?(?:\*\*Health summary:?\*\*:?|Health summary:?)[ \t]*\r?\n/im.exec(text);
+    if (!heading || !text.slice(heading.index + heading[0].length).trim()) {
+      return { journal: text, suffix: '', summary: '' };
+    }
+    const journal = text.slice(0, heading.index).replace(/(?:\r?\n)+$/, '');
+    return { journal, suffix: text.slice(journal.length), summary: text.slice(heading.index + heading[0].length).trim() };
+  }
+  function showSummary(text) {
+    summaryText.textContent = text;
+    summarySection.hidden = !text;
+  }
   function stamps() {
     if (selected) {
       window.CalendarHistory?.renderDayStamps(selected, $('journal-stamps'));
@@ -34,22 +48,32 @@
       permission();
       return;
     }
-    const date = selected, value = input.value, expected = baseline;
+    const date = selected, value = input.value, expected = entries()[date] || '';
+    const saved = splitEntry(expected);
+    if (saved.journal !== baseline) {
+      conflict = true;
+      status.textContent = 'This entry changed on another device. Copy your draft, then reload to see the saved entry.';
+      permission();
+      return;
+    }
+    const separator = value && saved.suffix && !saved.suffix.startsWith('\n') && !saved.suffix.startsWith('\r\n') ? '\n\n' : '';
     saving = true; status.textContent = 'Saving…'; permission();
-    const ok = await window.CalendarCloud.saveEntry(date, value, expected);
+    const ok = await window.CalendarCloud.saveEntry(date, value + separator + saved.suffix, expected);
     saving = false;
     if (date !== selected) return;
     if (ok) {
       baseline = value;
       status.textContent = input.value === baseline ? 'Saved to Firebase.' : 'You have more unsaved changes. Click Save entry when ready.';
     } else {
-      conflict = (entries()[date] || '') !== expected;
+      conflict = splitEntry(entries()[date] || '').journal !== baseline;
       status.textContent = conflict ? 'This entry changed on another device. Copy your draft, then reload to see the saved entry.' : 'Could not save. Your draft is still here. Retry when connected.';
     }
     permission();
   }
   function open(date) {
-    selected = date; baseline = entries()[date] || ''; conflict = false;
+    const entry = splitEntry(entries()[date] || '');
+    selected = date; baseline = entry.journal; conflict = false;
+    showSummary(entry.summary);
     $('journal-text').hidden = !window.CalendarCloud?.signedIn;
     document.querySelector?.('label[for="journal-text"]')?.toggleAttribute('hidden', !window.CalendarCloud?.signedIn);
     window.CalendarInsights?.selectDate(date);
@@ -85,10 +109,13 @@
     if (!selected) return;
     if (!canEdit()) {
       if (window.CalendarCloud?.signedIn) { stamps(); permission(); return; }
+      showSummary('');
       if (input.hidden) { stamps(); return; }
       dialog.close(); selected = undefined; input.value = ''; $('journal-compilation').value = ''; return;
     }
-    if (!saving && input.value === baseline) input.value = baseline = entries()[selected] || '';
+    const entry = splitEntry(entries()[selected] || '');
+    showSummary(entry.summary);
+    if (!saving && input.value === baseline) input.value = baseline = entry.journal;
     stamps(); combined(); permission();
   });
   window.addEventListener('calendar:cloud-status', stamps);

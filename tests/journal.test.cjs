@@ -39,7 +39,8 @@ test('offline and rejected saves retain the draft without background retries',as
  assert.equal(app.node('journal-save').disabled,false);app.allow();app.click('journal-save');await settle();assert.equal(app.entries['2026-12-10'],'Keep this');
 });
 test('remote conflicts do not overwrite the saved entry or retry',async()=>{
- const app=setup();app.edit('Local draft');app.entries['2026-12-10']='Remote edit';app.reject();app.click('journal-save');await settle();
+ const app=setup(),release=app.pause();app.edit('Local draft');app.click('journal-save');
+ app.entries['2026-12-10']='Remote edit';app.reject();release();await settle();
  assert.equal(app.node('journal-save').disabled,true);assert.equal(app.node('journal-text').value,'Local draft');assert.equal(app.entries['2026-12-10'],'Remote edit');
  app.click('journal-save');await settle();assert.equal(app.writes.length,1);
 });
@@ -57,3 +58,36 @@ test('reconnecting retains the draft without saving; signing out clears private 
  assert.equal(app.node('journal-text').value,'');assert.equal(app.node('journal-text').hidden,true);assert.equal(app.node('journal-text').readOnly,true);assert.equal(app.node('journal-save').hidden,true);
  app.click('journal-save');await settle();assert.equal(app.writes.length,0);
  });
+
+test('saved health summary appears under the journal and survives edits', async () => {
+ const app = setup();
+ const date = '2026-12-10';
+ const suffix = '\n\n## Health Summary\nSleep: 7h\nResting heart rate: 56 bpm';
+ app.entries[date] = 'My entry' + suffix;
+ app.open();
+ assert.equal(app.node('journal-text').value, 'My entry');
+ assert.equal(app.node('journal-health-summary').hidden, false);
+ assert.equal(app.node('journal-health-summary-text').textContent, 'Sleep: 7h\nResting heart rate: 56 bpm');
+ app.edit('Updated entry');
+ app.click('journal-save');
+ await settle();
+ assert.equal(app.entries[date], 'Updated entry' + suffix);
+});
+
+test('a summary arriving while the owner types keeps the draft and is saved with it', async () => {
+ const app = setup();
+ const date = '2026-12-10';
+ app.edit('My draft');
+ app.entries[date] = '**Health Summary:**\nSleep: 7h';
+ app.events['calendar:cloud']();
+ assert.equal(app.node('journal-text').value, 'My draft');
+ assert.equal(app.node('journal-health-summary').hidden, false);
+ app.click('journal-save');
+ await settle();
+ assert.equal(app.entries[date], 'My draft\n\n**Health Summary:**\nSleep: 7h');
+ app.cloud.signedIn = false;
+ app.cloud.diaryReady = false;
+ app.events['calendar:cloud']();
+ assert.equal(app.node('journal-health-summary').hidden, true);
+ assert.equal(app.node('journal-health-summary-text').textContent, '');
+});
