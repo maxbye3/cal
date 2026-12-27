@@ -2,24 +2,35 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const dialog = $('journal-dialog'), input = $('journal-text'), status = $('journal-status');
-  const summarySection = $('journal-health-summary'), summaryText = $('journal-health-summary-text');
+  const savedSections = [
+    { heading: 'ideas for today', section: $('journal-ideas'), body: $('journal-ideas-text') },
+    { heading: 'health summary', section: $('journal-health-summary'), body: $('journal-health-summary-text') },
+  ];
   let selected, baseline = '', saving = false, conflict = false;
   const entries = () => window.CalendarCloud?.entries() || {};
   const combine = (values, until) => Object.keys(values).filter(date => /^\d{4}-\d{2}-\d{2}$/.test(date) && date < until && typeof values[date] === 'string' && values[date].trim()).sort()
     .map(date => `${date}\n${values[date]}`).join('\n\n');
   const canEdit = () => window.CalendarCloud?.diaryReady === true;
   function splitEntry(text) {
-    // The daily writer appends a standalone heading and summary to the entry.
-    const heading = /^(?:[ \t]*\r?\n)*[ \t]*(?:#{1,6}[ \t]+)?(?:\*\*Health summary:?\*\*:?|Health summary:?)[ \t]*\r?\n/im.exec(text);
-    if (!heading || !text.slice(heading.index + heading[0].length).trim()) {
-      return { journal: text, suffix: '', summary: '' };
+    // Keep the original appended text intact when saving the editable journal.
+    const headings = [...text.matchAll(/^(?:[ \t]*\r?\n)*[ \t]*(?:#{1,6}[ \t]+)?(?:\*\*(Health summary|Ideas for today):?\*\*:?|(Health summary|Ideas for today):?)[ \t]*\r?\n/gim)];
+    const sections = new Map();
+    for (const [index, heading] of headings.entries()) {
+      const body = text.slice(heading.index + heading[0].length, headings[index + 1]?.index).trim();
+      if (!body) continue;
+      const name = (heading[1] || heading[2]).toLowerCase();
+      sections.set(name, sections.has(name) ? sections.get(name) + '\n\n' + body : body);
     }
-    const journal = text.slice(0, heading.index).replace(/(?:\r?\n)+$/, '');
-    return { journal, suffix: text.slice(journal.length), summary: text.slice(heading.index + heading[0].length).trim() };
+    if (!sections.size) return { journal: text, suffix: '', sections };
+    const journal = text.slice(0, headings[0].index).replace(/(?:\r?\n)+$/, '');
+    return { journal, suffix: text.slice(journal.length), sections };
   }
-  function showSummary(text) {
-    summaryText.textContent = text;
-    summarySection.hidden = !text;
+  function showSavedSections(sections) {
+    for (const { heading, section, body } of savedSections) {
+      const text = sections?.get(heading) || '';
+      body.textContent = text;
+      section.hidden = !text;
+    }
   }
   function stamps() {
     if (selected) {
@@ -73,7 +84,7 @@
   function open(date) {
     const entry = splitEntry(entries()[date] || '');
     selected = date; baseline = entry.journal; conflict = false;
-    showSummary(entry.summary);
+    showSavedSections(entry.sections);
     $('journal-text').hidden = !window.CalendarCloud?.signedIn;
     document.querySelector?.('label[for="journal-text"]')?.toggleAttribute('hidden', !window.CalendarCloud?.signedIn);
     window.CalendarInsights?.selectDate(date);
@@ -109,12 +120,12 @@
     if (!selected) return;
     if (!canEdit()) {
       if (window.CalendarCloud?.signedIn) { stamps(); permission(); return; }
-      showSummary('');
+      showSavedSections();
       if (input.hidden) { stamps(); return; }
       dialog.close(); selected = undefined; input.value = ''; $('journal-compilation').value = ''; return;
     }
     const entry = splitEntry(entries()[selected] || '');
-    showSummary(entry.summary);
+    showSavedSections(entry.sections);
     if (!saving && input.value === baseline) input.value = baseline = entry.journal;
     stamps(); combined(); permission();
   });

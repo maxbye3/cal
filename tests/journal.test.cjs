@@ -91,3 +91,24 @@ test('a summary arriving while the owner types keeps the draft and is saved with
  assert.equal(app.node('journal-health-summary').hidden, true);
  assert.equal(app.node('journal-health-summary-text').textContent, '');
 });
+
+test('ideas and health summary are displayed separately and preserved on save', async () => {
+ const app = setup();
+ const date = '2026-12-10';
+ const suffix = '\n\n## Health Summary\nSleep: 7h\n\n**Ideas for today:**\n- Take a walk\n- Read a book';
+ app.entries[date] = 'My entry' + suffix;
+ app.open();
+ assert.equal(app.node('journal-text').value, 'My entry');
+ assert.equal(app.node('journal-health-summary-text').textContent, 'Sleep: 7h');
+ assert.equal(app.node('journal-ideas-text').textContent, '- Take a walk\n- Read a book');
+ assert.equal(app.node('journal-ideas').hidden, false);
+ app.edit('Updated entry');
+ app.click('journal-save');
+ await settle();
+ assert.equal(app.entries[date], 'Updated entry' + suffix);
+ app.cloud.signedIn = false;
+ app.cloud.diaryReady = false;
+ app.events['calendar:cloud']();
+ assert.equal(app.node('journal-ideas').hidden, true);
+ assert.equal(app.node('journal-ideas-text').textContent, '');
+});

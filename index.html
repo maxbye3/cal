@@ -4,7 +4,7 @@
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js">
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js">
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js">
-<link rel="icon" href="assets/dumbbell.svg"><link rel="stylesheet" href="katakana.css"><link rel="stylesheet" href="app-ui.css"><link rel="stylesheet" href="calendar.css?v=journal-health-1"><link rel="stylesheet" href="insights.css?v=hrv-trend-1"><link rel="stylesheet" href="app-switcher.css">
+<link rel="icon" href="assets/dumbbell.svg"><link rel="stylesheet" href="katakana.css"><link rel="stylesheet" href="app-ui.css"><link rel="stylesheet" href="calendar.css?v=journal-ideas-1"><link rel="stylesheet" href="insights.css?v=hrv-trend-1"><link rel="stylesheet" href="app-switcher.css">
 </head><body class="firebase-loading">
   <nav class="app-switcher" aria-label="Apps">
     <a class="go-learn" href="https://maxbye3.github.io/Todos/" aria-label="Todos" title="Todos"><svg aria-hidden="true"><use href="app-switcher.svg#todos"></use></svg></a>
@@ -235,7 +235,11 @@
   <p id="journal-checkin-status" class="sr-only" role="status" aria-live="polite"></p>
   <label for="journal-text">Daily entry</label><textarea id="journal-text" maxlength="50000" placeholder="What happened today?"></textarea>
   <p id="journal-status" role="status" aria-live="polite"></p><button id="journal-save" type="button" hidden disabled>Save entry</button>
-  <section id="journal-health-summary" aria-labelledby="journal-health-summary-title" hidden>
+  <section id="journal-ideas" class="journal-saved-section" aria-labelledby="journal-ideas-title" hidden>
+    <h3 id="journal-ideas-title">Ideas for today</h3>
+    <div id="journal-ideas-text"></div>
+  </section>
+  <section id="journal-health-summary" class="journal-saved-section" aria-labelledby="journal-health-summary-title" hidden>
     <h3 id="journal-health-summary-title">Health summary</h3>
     <div id="journal-health-summary-text"></div>
   </section>
@@ -262,4 +266,4 @@
         <button id="celebration-view" class="primary-button" type="button">See it in Calendar ↗</button>
       </div>
     </div>
-<script>window.CALENDAR_FIREBASE_ONLY = true;</script><script src="practice-ui.js"></script><script src="sushi-rolls.js"></script><script src="gacha.js?v=weekly-checkins-1"></script><script src="journal.js?v=journal-health-1"></script><script src="weekly-checkins.js"></script><script src="mood-sleep.js?v=2"></script><script src="calendar.js?v=mood-sleep-2"></script><script src="calendar-backup.js?v=weekly-checkins-1"></script><script src="insights-model.js?v=hrv-trend-1"></script><script src="insights.js?v=habit-streaks-1"></script><script src="cardio-fitness.js?v=hrv-trend-1"></script><script type="module" src="firebase-calendar.js?v=cardio-hrv-1"></script></body></html>
+<script>window.CALENDAR_FIREBASE_ONLY = true;</script><script src="practice-ui.js"></script><script src="sushi-rolls.js"></script><script src="gacha.js?v=weekly-checkins-1"></script><script src="journal.js?v=journal-ideas-1"></script><script src="weekly-checkins.js"></script><script src="mood-sleep.js?v=2"></script><script src="calendar.js?v=mood-sleep-2"></script><script src="calendar-backup.js?v=weekly-checkins-1"></script><script src="insights-model.js?v=hrv-trend-1"></script><script src="insights.js?v=habit-streaks-1"></script><script src="cardio-fitness.js?v=hrv-trend-1"></script><script type="module" src="firebase-calendar.js?v=cardio-hrv-1"></script></body></html>
