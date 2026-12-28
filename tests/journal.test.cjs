@@ -148,3 +148,19 @@ test('a remote change to the edited summary blocks the save and keeps the draft'
  assert.equal(summary.value, 'My edit');
  assert.match(app.node('journal-status').textContent, /changed on another device/);
 });
+
+test('plain Qwen ideas appear in their own editable field even when there is no daily entry', () => {
+ const app = setup();
+ for (const [heading, newline] of [
+   ['Ideas for today', '\n'],
+   ['\u200bIdeas\u00a0for today\u200e', '\r\n'],
+   ['Ideas for today', '\r'],
+ ]) {
+   app.entries['2026-12-10'] = [heading, '', '• Pick one unfinished item.'].join(newline);
+   app.open();
+   assert.equal(app.node('journal-text').value, '');
+   assert.equal(app.node('journal-ideas').hidden, false);
+   assert.equal(app.node('journal-ideas-text').value, '• Pick one unfinished item.');
+   assert.equal(app.node('journal-ideas-text').readOnly, false);
+ }
+});

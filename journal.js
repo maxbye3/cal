@@ -13,20 +13,40 @@
     .map(date => `${date}\n${values[date]}`).join('\n\n');
   const canEdit = () => window.CalendarCloud?.diaryReady === true;
   const sectionDirty = field => field.body.value !== field.baseline;
-  const textareaText = value => value.replace(/\r\n?/g, '\n');
+  const textareaText = value => value.replace(/\r\n?|[\u2028\u2029]/g, '\n');
   const sectionText = (sections, heading) => textareaText(sections?.get(heading) || '');
   const dirty = () => input.value !== baseline || savedSections.some(sectionDirty);
   const hasConflict = entry => (input.value !== baseline && textareaText(entry.journal) !== baseline)
     || savedSections.some(field => sectionDirty(field) && sectionText(entry.sections, field.heading) !== field.baseline);
   const conflictMessage = 'This entry changed on another device. Copy your draft, then reload to see the saved entry.';
   function splitEntry(text) {
-    const headings = [...text.matchAll(/^(?:[ \t]*\r?\n)*[ \t]*(?:#{1,6}[ \t]+)?(?:\*\*(Health summary|Ideas for today):?\*\*:?|(Health summary|Ideas for today):?)[ \t]*\r?\n/gim)];
-    const journal = headings.length ? text.slice(0, headings[0].index).replace(/(?:\r?\n)+$/, '') : text;
+    // Match headings line by line so formatting characters in generated text
+    // do not affect classification or the offsets used to preserve saved text.
+    const headings = [];
+    let blankStart;
+    for (const line of text.matchAll(/([^\r\n\u2028\u2029]*)(?:\r\n|[\r\n\u2028\u2029]|$)/g)) {
+      const label = line[1].replace(/\p{Cf}/gu, '').trim();
+      if (!label) {
+        blankStart ??= line.index;
+        continue;
+      }
+      const heading = label
+        .replace(/^#{1,6}\s*/, '')
+        .replace(/[*_:：]/g, '')
+        .trim()
+        .replace(/\s+/g, ' ')
+        .toLowerCase();
+      if (savedSections.some(field => field.heading === heading)) {
+        headings.push({ name: heading, start: blankStart ?? line.index, end: line.index + line[0].length });
+      }
+      blankStart = undefined;
+    }
+    const journal = headings.length ? text.slice(0, headings[0].start).replace(/[\r\n\u2028\u2029]+$/, '') : text;
     const sections = new Map(), blocks = [];
     for (const [index, heading] of headings.entries()) {
-      const body = text.slice(heading.index + heading[0].length, headings[index + 1]?.index).trim();
-      const name = (heading[1] || heading[2]).toLowerCase();
-      blocks.push({ name, raw: text.slice(index === 0 ? journal.length : heading.index, headings[index + 1]?.index) });
+      const body = text.slice(heading.end, headings[index + 1]?.start).trim();
+      const name = heading.name;
+      blocks.push({ name, raw: text.slice(index === 0 ? journal.length : heading.start, headings[index + 1]?.start) });
       if (!body) continue;
       sections.set(name, sections.has(name) ? sections.get(name) + '\n\n' + body : body);
     }
@@ -43,7 +63,7 @@
   function withSections(value, blocks, edits) {
     for (const block of blocks) {
       if (edits.some(({ heading }) => heading === block.name)) continue;
-      const separator = value && !/^[ \t]*\r?\n/.test(block.raw) ? '\n\n' : '';
+      const separator = value && !/^[^\S\r\n\u2028\u2029]*[\r\n\u2028\u2029]/.test(block.raw) ? '\n\n' : '';
       value += separator + block.raw;
     }
     for (const { title, value: body } of edits) {
