@@ -67,7 +67,7 @@ test('saved health summary appears under the journal and survives edits', async 
  app.open();
  assert.equal(app.node('journal-text').value, 'My entry');
  assert.equal(app.node('journal-health-summary').hidden, false);
- assert.equal(app.node('journal-health-summary-text').textContent, 'Sleep: 7h\nResting heart rate: 56 bpm');
+ assert.equal(app.node('journal-health-summary-text').value, 'Sleep: 7h\nResting heart rate: 56 bpm');
  app.edit('Updated entry');
  app.click('journal-save');
  await settle();
@@ -89,7 +89,7 @@ test('a summary arriving while the owner types keeps the draft and is saved with
  app.cloud.diaryReady = false;
  app.events['calendar:cloud']();
  assert.equal(app.node('journal-health-summary').hidden, true);
- assert.equal(app.node('journal-health-summary-text').textContent, '');
+ assert.equal(app.node('journal-health-summary-text').value, '');
 });
 
 test('ideas and health summary are displayed separately and preserved on save', async () => {
@@ -99,8 +99,8 @@ test('ideas and health summary are displayed separately and preserved on save', 
  app.entries[date] = 'My entry' + suffix;
  app.open();
  assert.equal(app.node('journal-text').value, 'My entry');
- assert.equal(app.node('journal-health-summary-text').textContent, 'Sleep: 7h');
- assert.equal(app.node('journal-ideas-text').textContent, '- Take a walk\n- Read a book');
+ assert.equal(app.node('journal-health-summary-text').value, 'Sleep: 7h');
+ assert.equal(app.node('journal-ideas-text').value, '- Take a walk\n- Read a book');
  assert.equal(app.node('journal-ideas').hidden, false);
  app.edit('Updated entry');
  app.click('journal-save');
@@ -110,5 +110,41 @@ test('ideas and health summary are displayed separately and preserved on save', 
  app.cloud.diaryReady = false;
  app.events['calendar:cloud']();
  assert.equal(app.node('journal-ideas').hidden, true);
- assert.equal(app.node('journal-ideas-text').textContent, '');
+ assert.equal(app.node('journal-ideas-text').value, '');
+});
+
+test('editing ideas preserves the journal and a newer health summary', async () => {
+ const app = setup();
+ const date = '2026-12-10';
+ app.entries[date] = 'My entry\n\n## Health Summary\nSleep: 7h\n\n## Ideas for today\n- Take a walk';
+ app.open();
+ const ideas = app.node('journal-ideas-text');
+ assert.equal(ideas.readOnly, false);
+ ideas.value = '- Read a book';
+ ideas.listeners.input();
+ app.entries[date] = app.entries[date].replace('7h', '8h');
+ app.events['calendar:cloud']();
+ assert.equal(ideas.value, '- Read a book');
+ assert.equal(app.node('journal-health-summary-text').value, 'Sleep: 8h');
+ app.click('journal-save');
+ await settle();
+ assert.equal(app.entries[date], 'My entry\n\n## Health Summary\nSleep: 8h\n\n## Ideas for today\n- Read a book');
+ assert.equal(app.node('journal-save').disabled, true);
+});
+
+test('a remote change to the edited summary blocks the save and keeps the draft', async () => {
+ const app = setup();
+ const date = '2026-12-10';
+ app.entries[date] = '## Health Summary\nSleep: 7h';
+ app.open();
+ const summary = app.node('journal-health-summary-text');
+ summary.value = 'My edit';
+ summary.listeners.input();
+ app.entries[date] = '## Health Summary\nSleep: 8h';
+ app.events['calendar:cloud']();
+ app.click('journal-save');
+ await settle();
+ assert.equal(app.writes.length, 0);
+ assert.equal(summary.value, 'My edit');
+ assert.match(app.node('journal-status').textContent, /changed on another device/);
 });

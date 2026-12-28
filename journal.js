@@ -4,34 +4,52 @@
   const dialog = $('journal-dialog'), input = $('journal-text'), status = $('journal-status');
   const compilation = $('journal-compilation'), copy = $('journal-copy'), copyStatus = $('journal-copy-status');
   const savedSections = [
-    { heading: 'ideas for today', section: $('journal-ideas'), body: $('journal-ideas-text') },
-    { heading: 'health summary', section: $('journal-health-summary'), body: $('journal-health-summary-text') },
+    { heading: 'ideas for today', title: 'Ideas for today', baseline: '', section: $('journal-ideas'), body: $('journal-ideas-text') },
+    { heading: 'health summary', title: 'Health summary', baseline: '', section: $('journal-health-summary'), body: $('journal-health-summary-text') },
   ];
   let selected, baseline = '', recapBaseline = '', saving = false, conflict = false;
   const entries = () => window.CalendarCloud?.entries() || {};
   const combine = (values, until) => Object.keys(values).filter(date => /^\d{4}-\d{2}-\d{2}$/.test(date) && date < until && typeof values[date] === 'string' && values[date].trim()).sort()
     .map(date => `${date}\n${values[date]}`).join('\n\n');
   const canEdit = () => window.CalendarCloud?.diaryReady === true;
+  const sectionDirty = field => field.body.value !== field.baseline;
+  const textareaText = value => value.replace(/\r\n?/g, '\n');
+  const sectionText = (sections, heading) => textareaText(sections?.get(heading) || '');
+  const dirty = () => input.value !== baseline || savedSections.some(sectionDirty);
+  const hasConflict = entry => (input.value !== baseline && textareaText(entry.journal) !== baseline)
+    || savedSections.some(field => sectionDirty(field) && sectionText(entry.sections, field.heading) !== field.baseline);
+  const conflictMessage = 'This entry changed on another device. Copy your draft, then reload to see the saved entry.';
   function splitEntry(text) {
-    // Keep the original appended text intact when saving the editable journal.
     const headings = [...text.matchAll(/^(?:[ \t]*\r?\n)*[ \t]*(?:#{1,6}[ \t]+)?(?:\*\*(Health summary|Ideas for today):?\*\*:?|(Health summary|Ideas for today):?)[ \t]*\r?\n/gim)];
-    const sections = new Map();
+    const journal = headings.length ? text.slice(0, headings[0].index).replace(/(?:\r?\n)+$/, '') : text;
+    const sections = new Map(), blocks = [];
     for (const [index, heading] of headings.entries()) {
       const body = text.slice(heading.index + heading[0].length, headings[index + 1]?.index).trim();
-      if (!body) continue;
       const name = (heading[1] || heading[2]).toLowerCase();
+      blocks.push({ name, raw: text.slice(index === 0 ? journal.length : heading.index, headings[index + 1]?.index) });
+      if (!body) continue;
       sections.set(name, sections.has(name) ? sections.get(name) + '\n\n' + body : body);
     }
-    if (!sections.size) return { journal: text, suffix: '', sections };
-    const journal = text.slice(0, headings[0].index).replace(/(?:\r?\n)+$/, '');
-    return { journal, suffix: text.slice(journal.length), sections };
+    return { journal, sections, blocks };
   }
-  function showSavedSections(sections) {
-    for (const { heading, section, body } of savedSections) {
-      const text = sections?.get(heading) || '';
-      body.textContent = text;
-      section.hidden = !text;
+  function showSavedSections(sections, reset = false) {
+    for (const field of savedSections) {
+      if (reset || !sectionDirty(field)) {
+        field.body.value = field.baseline = sectionText(sections, field.heading);
+      }
+      field.section.hidden = !field.baseline && !field.body.value;
     }
+  }
+  function withSections(value, blocks, edits) {
+    for (const block of blocks) {
+      if (edits.some(({ heading }) => heading === block.name)) continue;
+      const separator = value && !/^[ \t]*\r?\n/.test(block.raw) ? '\n\n' : '';
+      value += separator + block.raw;
+    }
+    for (const { title, value: body } of edits) {
+      if (body.trim()) value = value.replace(/(?:[ \t]*\r?\n)+$/, '') + (value.trim() ? '\n\n' : '') + '## ' + title + '\n' + body.trim();
+    }
+    return value;
   }
   function stamps() {
     if (selected) {
@@ -43,19 +61,20 @@
     if (!selected) return;
     const sunday = new Date(selected + 'T12:00:00').getDay() === 0;
     $('journal-combined').hidden = !sunday || !window.CalendarCloud?.signedIn;
-    if (compilation.value === recapBaseline) compilation.value = recapBaseline = sunday ? combine(entries(), selected) : '';
+    if (compilation.value === recapBaseline) compilation.value = recapBaseline = sunday ? textareaText(combine(entries(), selected)) : '';
     copy.disabled = !compilation.value;
   }
   function permission() {
     input.readOnly = !canEdit();
     compilation.readOnly = !canEdit();
+    for (const { body } of savedSections) body.readOnly = !canEdit();
     $('journal-save').hidden = !canEdit();
-    $('journal-save').disabled = saving || conflict || input.value === baseline;
+    $('journal-save').disabled = saving || conflict || !dirty();
     $('journal-save').textContent = saving ? 'Saving…' : 'Save entry';
     if (!canEdit()) status.textContent = window.CalendarCloud?.signedIn ? 'Reconnecting. Your draft is still here.' : '';
   }
   async function save() {
-    if (!selected || saving || conflict || !canEdit() || input.value === baseline) return;
+    if (!selected || saving || conflict || !canEdit() || !dirty()) return;
     if (!window.CalendarCloud.writable) {
       status.textContent = 'Not saved yet. Reconnect, then retry.';
       permission();
@@ -63,30 +82,40 @@
     }
     const date = selected, value = input.value, expected = entries()[date] || '';
     const saved = splitEntry(expected);
-    if (saved.journal !== baseline) {
+    if (hasConflict(saved)) {
       conflict = true;
-      status.textContent = 'This entry changed on another device. Copy your draft, then reload to see the saved entry.';
+      status.textContent = conflictMessage;
       permission();
       return;
     }
-    const separator = value && saved.suffix && !saved.suffix.startsWith('\n') && !saved.suffix.startsWith('\r\n') ? '\n\n' : '';
+    const edits = savedSections.filter(sectionDirty).map(field => ({ heading: field.heading, title: field.title, value: field.body.value }));
+    const text = withSections(value === baseline ? saved.journal : value, saved.blocks, edits);
     saving = true; status.textContent = 'Saving…'; permission();
-    const ok = await window.CalendarCloud.saveEntry(date, value + separator + saved.suffix, expected);
+    const ok = await window.CalendarCloud.saveEntry(date, text, expected);
     saving = false;
     if (date !== selected) return;
+    const current = splitEntry(ok ? text : entries()[date] || '');
     if (ok) {
-      baseline = value;
-      status.textContent = input.value === baseline ? 'Saved to Firebase.' : 'You have more unsaved changes. Click Save entry when ready.';
+      if (input.value === value) input.value = textareaText(current.journal);
+      baseline = textareaText(current.journal);
+      for (const field of savedSections) {
+        const edit = edits.find(({ heading }) => heading === field.heading);
+        const unchanged = field.body.value === (edit ? edit.value : field.baseline);
+        field.baseline = sectionText(current.sections, field.heading);
+        if (unchanged) field.body.value = field.baseline;
+        field.section.hidden = !field.baseline && !field.body.value;
+      }
+      status.textContent = dirty() ? 'You have more unsaved changes. Click Save entry when ready.' : 'Saved to Firebase.';
     } else {
-      conflict = splitEntry(entries()[date] || '').journal !== baseline;
-      status.textContent = conflict ? 'This entry changed on another device. Copy your draft, then reload to see the saved entry.' : 'Could not save. Your draft is still here. Retry when connected.';
+      conflict = hasConflict(current);
+      status.textContent = conflict ? conflictMessage : 'Could not save. Your draft is still here. Retry when connected.';
     }
     permission();
   }
   function open(date) {
     const entry = splitEntry(entries()[date] || '');
-    selected = date; baseline = entry.journal; conflict = false;
-    showSavedSections(entry.sections);
+    selected = date; baseline = textareaText(entry.journal); conflict = false;
+    showSavedSections(entry.sections, true);
     $('journal-text').hidden = !window.CalendarCloud?.signedIn;
     document.querySelector?.('label[for="journal-text"]')?.toggleAttribute('hidden', !window.CalendarCloud?.signedIn);
     window.CalendarInsights?.selectDate(date);
@@ -99,16 +128,18 @@
     if ($('journal-combined').hidden) input.focus();
   }
   function close() {
-    if (saving || input.value !== baseline) {
+    if (saving || dirty()) {
       status.textContent = saving ? 'Please wait while your entry saves.' : 'Your draft has unsaved changes. Click Save entry before closing.';
       return;
     }
     dialog.close(); selected = undefined;
   }
-  input.addEventListener('input', () => {
-    status.textContent = input.value === baseline ? 'No unsaved changes.' : 'Unsaved changes. Click Save entry when ready.';
+  function onEdit() {
+    status.textContent = dirty() ? 'Unsaved changes. Click Save entry when ready.' : 'No unsaved changes.';
     permission();
-  });
+  }
+  input.addEventListener('input', onEdit);
+  for (const { body } of savedSections) body.addEventListener('input', onEdit);
   $('journal-save').addEventListener('click', () => void save());
   $('journal-close').addEventListener('click', close);
   dialog.addEventListener('cancel', event => { event.preventDefault(); close(); });
@@ -126,19 +157,21 @@
     }
   });
   window.addEventListener('beforeunload', event => {
-    if (selected && input.value !== baseline) { event.preventDefault(); event.returnValue = ''; }
+    if (selected && dirty()) { event.preventDefault(); event.returnValue = ''; }
   });
   window.addEventListener('calendar:cloud', () => {
     if (!selected) return;
     if (!canEdit()) {
       if (window.CalendarCloud?.signedIn) { stamps(); permission(); return; }
-      showSavedSections();
+      showSavedSections(undefined, true);
       if (input.hidden) { stamps(); return; }
       dialog.close(); selected = undefined; input.value = ''; compilation.value = recapBaseline = ''; copyStatus.textContent = ''; return;
     }
     const entry = splitEntry(entries()[selected] || '');
-    showSavedSections(entry.sections);
-    if (!saving && input.value === baseline) input.value = baseline = entry.journal;
+    if (!saving) {
+      showSavedSections(entry.sections);
+      if (input.value === baseline) input.value = baseline = textareaText(entry.journal);
+    }
     stamps(); combined(); permission();
   });
   window.addEventListener('calendar:cloud-status', stamps);

@@ -60,7 +60,7 @@ body { margin: 0; } .app-shell { padding: 24px 0; } .checkin-buttons { display:f
 #journal-dialog textarea[hidden], #journal-dialog label[hidden] { display:none; }
 .journal-saved-section { margin-top:24px; padding-top:16px; border-top:1px solid var(--line); }
 .journal-saved-section h3 { margin:0 0 8px; }
-.journal-saved-section > div { line-height:1.6; white-space:pre-wrap; overflow-wrap:anywhere; }
+#journal-dialog .journal-saved-section textarea { min-height:6rem; }
 #journal-combined { margin-bottom:24px; }
 #journal-combined p, #journal-status { font-size:14px; color:var(--muted); }
 #journal-compilation { min-height:320px !important; }
