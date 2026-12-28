@@ -2,11 +2,12 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const dialog = $('journal-dialog'), input = $('journal-text'), status = $('journal-status');
+  const compilation = $('journal-compilation'), copy = $('journal-copy'), copyStatus = $('journal-copy-status');
   const savedSections = [
     { heading: 'ideas for today', section: $('journal-ideas'), body: $('journal-ideas-text') },
     { heading: 'health summary', section: $('journal-health-summary'), body: $('journal-health-summary-text') },
   ];
-  let selected, baseline = '', saving = false, conflict = false;
+  let selected, baseline = '', recapBaseline = '', saving = false, conflict = false;
   const entries = () => window.CalendarCloud?.entries() || {};
   const combine = (values, until) => Object.keys(values).filter(date => /^\d{4}-\d{2}-\d{2}$/.test(date) && date < until && typeof values[date] === 'string' && values[date].trim()).sort()
     .map(date => `${date}\n${values[date]}`).join('\n\n');
@@ -42,11 +43,12 @@
     if (!selected) return;
     const sunday = new Date(selected + 'T12:00:00').getDay() === 0;
     $('journal-combined').hidden = !sunday || !window.CalendarCloud?.signedIn;
-    $('journal-compilation').value = sunday ? combine(entries(), selected) : '';
-    $('journal-download').disabled = !$('journal-compilation').value;
+    if (compilation.value === recapBaseline) compilation.value = recapBaseline = sunday ? combine(entries(), selected) : '';
+    copy.disabled = !compilation.value;
   }
   function permission() {
     input.readOnly = !canEdit();
+    compilation.readOnly = !canEdit();
     $('journal-save').hidden = !canEdit();
     $('journal-save').disabled = saving || conflict || input.value === baseline;
     $('journal-save').textContent = saving ? 'Saving…' : 'Save entry';
@@ -89,6 +91,8 @@
     document.querySelector?.('label[for="journal-text"]')?.toggleAttribute('hidden', !window.CalendarCloud?.signedIn);
     window.CalendarInsights?.selectDate(date);
     input.value = baseline;
+    compilation.value = recapBaseline = '';
+    copyStatus.textContent = '';
     $('journal-title').textContent = new Date(date + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
     status.textContent = canEdit() ? 'Click Save entry when you are ready.' : '';
     stamps(); combined(); permission(); dialog.showModal();
@@ -108,10 +112,18 @@
   $('journal-save').addEventListener('click', () => void save());
   $('journal-close').addEventListener('click', close);
   dialog.addEventListener('cancel', event => { event.preventDefault(); close(); });
-  $('journal-download').addEventListener('click', () => {
-    const url = URL.createObjectURL(new Blob([$('journal-compilation').value], { type: 'text/plain;charset=utf-8' }));
-    const link = document.createElement('a'); link.href = url; link.download = `journal-through-${selected}.txt`; link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  compilation.addEventListener('input', () => {
+    copy.disabled = !compilation.value;
+    copyStatus.textContent = '';
+  });
+  copy.addEventListener('click', async () => {
+    const date = selected;
+    try {
+      await navigator.clipboard.writeText(compilation.value);
+      if (dialog.open && date === selected) copyStatus.textContent = 'Copied.';
+    } catch {
+      if (dialog.open && date === selected) copyStatus.textContent = 'Could not copy.';
+    }
   });
   window.addEventListener('beforeunload', event => {
     if (selected && input.value !== baseline) { event.preventDefault(); event.returnValue = ''; }
@@ -122,7 +134,7 @@
       if (window.CalendarCloud?.signedIn) { stamps(); permission(); return; }
       showSavedSections();
       if (input.hidden) { stamps(); return; }
-      dialog.close(); selected = undefined; input.value = ''; $('journal-compilation').value = ''; return;
+      dialog.close(); selected = undefined; input.value = ''; compilation.value = recapBaseline = ''; copyStatus.textContent = ''; return;
     }
     const entry = splitEntry(entries()[selected] || '');
     showSavedSections(entry.sections);
