@@ -3,14 +3,17 @@
   const $ = id => document.getElementById(id);
   const dialog = $('journal-dialog'), input = $('journal-text'), status = $('journal-status');
   const compilation = $('journal-compilation'), copy = $('journal-copy'), copyStatus = $('journal-copy-status');
+  const weeklyHeading = 'weekly summary';
   const savedSections = [
     { heading: 'ideas for today', title: 'Ideas for today', baseline: '', section: $('journal-ideas'), body: $('journal-ideas-text') },
     { heading: 'health summary', title: 'Health summary', baseline: '', section: $('journal-health-summary'), body: $('journal-health-summary-text') },
+    { heading: weeklyHeading, title: 'Weekly summary', baseline: '', section: $('journal-weekly-summary'), body: $('journal-weekly-summary-text') },
   ];
   let selected, baseline = '', recapBaseline = '', saving = false, conflict = false;
   const entries = () => window.CalendarCloud?.entries() || {};
   const combine = (values, until) => Object.keys(values).filter(date => /^\d{4}-\d{2}-\d{2}$/.test(date) && date < until && typeof values[date] === 'string' && values[date].trim()).sort()
     .map(date => `${date}\n${values[date]}`).join('\n\n');
+  const isSunday = date => new Date(date + 'T12:00:00').getDay() === 0;
   const canEdit = () => window.CalendarCloud?.diaryReady === true;
   const sectionDirty = field => field.body.value !== field.baseline;
   const textareaText = value => value.replace(/\r\n?|[\u2028\u2029]/g, '\n');
@@ -52,13 +55,26 @@
     }
     return { journal, sections, blocks };
   }
+  function readEntry(date, text, weekly = window.CalendarCloud?.weeklySummary?.(date)) {
+    const entry = splitEntry(text);
+    if (typeof weekly === 'string') entry.sections.set(weeklyHeading, weekly);
+    return entry;
+  }
+  function updateSectionVisibility() {
+    const today = window.CalendarHistory.dateKey(new Date());
+    for (const field of savedSections) {
+      const matchesDate = field.heading === weeklyHeading ? isSunday(selected) && selected <= today
+        : field.heading === 'ideas for today' ? selected === today : selected < today;
+      field.section.hidden = !window.CalendarCloud?.signedIn || !matchesDate || (!field.baseline && !field.body.value);
+    }
+  }
   function showSavedSections(sections, reset = false) {
     for (const field of savedSections) {
       if (reset || !sectionDirty(field)) {
         field.body.value = field.baseline = sectionText(sections, field.heading);
       }
-      field.section.hidden = !field.baseline && !field.body.value;
     }
+    updateSectionVisibility();
   }
   function withSections(value, blocks, edits) {
     for (const block of blocks) {
@@ -79,7 +95,7 @@
   }
   function combined() {
     if (!selected) return;
-    const sunday = new Date(selected + 'T12:00:00').getDay() === 0;
+    const sunday = isSunday(selected);
     $('journal-combined').hidden = !sunday || !window.CalendarCloud?.signedIn;
     if (compilation.value === recapBaseline) compilation.value = recapBaseline = sunday ? textareaText(combine(entries(), selected)) : '';
     copy.disabled = !compilation.value;
@@ -101,7 +117,8 @@
       return;
     }
     const date = selected, value = input.value, expected = entries()[date] || '';
-    const saved = splitEntry(expected);
+    const weekly = window.CalendarCloud.weeklySummary?.(date);
+    const saved = readEntry(date, expected, weekly);
     if (hasConflict(saved)) {
       conflict = true;
       status.textContent = conflictMessage;
@@ -109,12 +126,17 @@
       return;
     }
     const edits = savedSections.filter(sectionDirty).map(field => ({ heading: field.heading, title: field.title, value: field.body.value }));
-    const text = withSections(value === baseline ? saved.journal : value, saved.blocks, edits);
+    const weeklyEdit = typeof weekly === 'string' ? edits.find(edit => edit.heading === weeklyHeading) : undefined;
+    const inlineEdits = edits.filter(edit => edit !== weeklyEdit);
+    const text = value === baseline && !inlineEdits.length ? expected
+      : withSections(value === baseline ? saved.journal : value, saved.blocks, inlineEdits);
     saving = true; status.textContent = 'Saving…'; permission();
-    const ok = await window.CalendarCloud.saveEntry(date, text, expected);
+    const ok = weeklyEdit
+      ? await window.CalendarCloud.saveEntry(date, text, expected, { value: weeklyEdit.value, expected: weekly })
+      : await window.CalendarCloud.saveEntry(date, text, expected);
     saving = false;
     if (date !== selected) return;
-    const current = splitEntry(ok ? text : entries()[date] || '');
+    const current = readEntry(date, ok ? text : entries()[date] || '');
     if (ok) {
       if (input.value === value) input.value = textareaText(current.journal);
       baseline = textareaText(current.journal);
@@ -123,8 +145,8 @@
         const unchanged = field.body.value === (edit ? edit.value : field.baseline);
         field.baseline = sectionText(current.sections, field.heading);
         if (unchanged) field.body.value = field.baseline;
-        field.section.hidden = !field.baseline && !field.body.value;
       }
+      updateSectionVisibility();
       status.textContent = dirty() ? 'You have more unsaved changes. Click Save entry when ready.' : 'Saved to Firebase.';
     } else {
       conflict = hasConflict(current);
@@ -133,7 +155,7 @@
     permission();
   }
   function open(date) {
-    const entry = splitEntry(entries()[date] || '');
+    const entry = readEntry(date, entries()[date] || '');
     selected = date; baseline = textareaText(entry.journal); conflict = false;
     showSavedSections(entry.sections, true);
     $('journal-text').hidden = !window.CalendarCloud?.signedIn;
@@ -187,13 +209,14 @@
       if (input.hidden) { stamps(); return; }
       dialog.close(); selected = undefined; input.value = ''; compilation.value = recapBaseline = ''; copyStatus.textContent = ''; return;
     }
-    const entry = splitEntry(entries()[selected] || '');
+    const entry = readEntry(selected, entries()[selected] || '');
     if (!saving) {
       showSavedSections(entry.sections);
       if (input.value === baseline) input.value = baseline = textareaText(entry.journal);
     }
     stamps(); combined(); permission();
   });
+  window.addEventListener('focus', () => { if (selected) updateSectionVisibility(); });
   window.addEventListener('calendar:cloud-status', stamps);
   window.CalendarJournal = {
     combine,

@@ -2,20 +2,20 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
-function setup(){
- const nodes={},events={},writes=[],entries={};let result=true,hold;
+function setup(today = '2026-12-11'){
+ const nodes={},events={},writes=[],entries={},weeklySummaries={};let result=true,hold;
  const element=()=>({value:'',hidden:false,disabled:false,children:[],listeners:{},
   addEventListener(type,fn){this.listeners[type]=fn;},setAttribute(){},focus(){},
   appendChild(child){this.children.push(child);},querySelector(){return null;},
   showModal(){this.open=true;},close(){this.open=false;}});
  const node=id=>nodes[id]||=(element());
- const cloud={signedIn:true,diaryReady:true,loaded:true,writable:true,entries:()=>entries,async saveEntry(date,text,expected){writes.push({date,text,expected});if(hold)await hold;if(result)entries[date]=text;return result;}};
- const ctx={document:{getElementById:node,createElement:element},CalendarCloud:cloud,
+ const cloud={signedIn:true,diaryReady:true,loaded:true,writable:true,entries:()=>entries,weeklySummary:date=>weeklySummaries[date],async saveEntry(date,text,expected,weeklyEdit){writes.push({date,text,expected});if(hold)await hold;if(result){entries[date]=text;if(weeklyEdit)weeklySummaries[date]=weeklyEdit.value;}return result;}};
+ const ctx={document:{getElementById:node,createElement:element},CalendarCloud:cloud,CalendarHistory:{dateKey:()=>today,renderDayStamps(){},renderDayCheckins(){}},
   addEventListener(type,fn){events[type]=fn;},setTimeout(){throw Error('Typing must not schedule autosaves');},Date};
  ctx.window=ctx;vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../journal.js'),'utf8'),ctx);
- function open(){const cell=element();ctx.CalendarJournal.decorate(cell,'2026-12-10',false);cell.children[0].listeners.click();}
+ function open(date = '2026-12-10'){const cell=element();ctx.CalendarJournal.decorate(cell,date,new Date(date + 'T12:00:00').getDay() === 0);cell.children[0].listeners.click();}
  open();
- return {node,cloud,events,writes,entries,open,edit(value){node('journal-text').value=value;node('journal-text').listeners.input();},click(id){node(id).listeners.click?.();},reject(){result=false;},allow(){result=true;},pause(){let release;hold=new Promise(resolve=>release=resolve);return release;}};
+ return {node,cloud,events,writes,entries,weeklySummaries,open,edit(value){node('journal-text').value=value;node('journal-text').listeners.input();},click(id){node(id).listeners.click?.();},reject(){result=false;},allow(){result=true;},pause(){let release;hold=new Promise(resolve=>release=resolve);return release;}};
 }
 test('typing, pausing, blur, close, Escape and unload never save a journal draft',async()=>{
  const app=setup();assert.equal(app.node('journal-save').disabled,true);
@@ -92,7 +92,7 @@ test('a summary arriving while the owner types keeps the draft and is saved with
  assert.equal(app.node('journal-health-summary-text').value, '');
 });
 
-test('ideas and health summary are displayed separately and preserved on save', async () => {
+test('past dates display the health summary and preserve saved ideas', async () => {
  const app = setup();
  const date = '2026-12-10';
  const suffix = '\n\n## Health Summary\nSleep: 7h\n\n**Ideas for today:**\n- Take a walk\n- Read a book';
@@ -101,7 +101,7 @@ test('ideas and health summary are displayed separately and preserved on save', 
  assert.equal(app.node('journal-text').value, 'My entry');
  assert.equal(app.node('journal-health-summary-text').value, 'Sleep: 7h');
  assert.equal(app.node('journal-ideas-text').value, '- Take a walk\n- Read a book');
- assert.equal(app.node('journal-ideas').hidden, false);
+ assert.equal(app.node('journal-ideas').hidden, true);
  app.edit('Updated entry');
  app.click('journal-save');
  await settle();
@@ -114,12 +114,14 @@ test('ideas and health summary are displayed separately and preserved on save', 
 });
 
 test('editing ideas preserves the journal and a newer health summary', async () => {
- const app = setup();
+ const app = setup('2026-12-10');
  const date = '2026-12-10';
  app.entries[date] = 'My entry\n\n## Health Summary\nSleep: 7h\n\n## Ideas for today\n- Take a walk';
  app.open();
  const ideas = app.node('journal-ideas-text');
  assert.equal(ideas.readOnly, false);
+ assert.equal(app.node('journal-ideas').hidden, false);
+ assert.equal(app.node('journal-health-summary').hidden, true);
  ideas.value = '- Read a book';
  ideas.listeners.input();
  app.entries[date] = app.entries[date].replace('7h', '8h');
@@ -150,7 +152,7 @@ test('a remote change to the edited summary blocks the save and keeps the draft'
 });
 
 test('plain Qwen ideas appear in their own editable field even when there is no daily entry', () => {
- const app = setup();
+ const app = setup('2026-12-10');
  for (const [heading, newline] of [
    ['Ideas for today', '\n'],
    ['\u200bIdeas\u00a0for today\u200e', '\r\n'],
@@ -163,4 +165,38 @@ test('plain Qwen ideas appear in their own editable field even when there is no 
    assert.equal(app.node('journal-ideas-text').value, '• Pick one unfinished item.');
    assert.equal(app.node('journal-ideas-text').readOnly, false);
  }
+});
+
+test('Sunday adds an editable weekly summary below the daily fields', async () => {
+ const sunday = '2026-12-13';
+ const app = setup(sunday);
+ app.entries[sunday] = 'My Sunday\n\nIdeas for today\nWalk\n\nHealth summary\nSlept well';
+ app.weeklySummaries[sunday] = 'This week I walked';
+ app.open(sunday);
+ assert.equal(app.node('journal-ideas').hidden, false);
+ assert.equal(app.node('journal-health-summary').hidden, true);
+ assert.equal(app.node('journal-weekly-summary').hidden, false);
+ assert.equal(app.node('journal-weekly-summary-text').value, 'This week I walked');
+ app.node('journal-weekly-summary-text').value = 'I walked four times';
+ app.node('journal-weekly-summary-text').listeners.input();
+ app.click('journal-save');
+ await settle();
+ assert.equal(app.weeklySummaries[sunday], 'I walked four times');
+ assert.equal(app.entries[sunday], 'My Sunday\n\nIdeas for today\nWalk\n\nHealth summary\nSlept well');
+ app.open('2026-12-14');
+ assert.equal(app.node('journal-ideas').hidden, true);
+ assert.equal(app.node('journal-health-summary').hidden, true);
+ assert.equal(app.node('journal-weekly-summary').hidden, true);
+});
+
+test('historical Sundays show an inline weekly summary along with the daily summary', () => {
+ const sunday = '2026-12-06';
+ const app = setup();
+ app.entries[sunday] = 'My Sunday\n\n## Weekly summary\nA busy week\n\n## Health summary\nSlept well';
+ app.open(sunday);
+ assert.equal(app.node('journal-text').value, 'My Sunday');
+ assert.equal(app.node('journal-ideas').hidden, true);
+ assert.equal(app.node('journal-health-summary').hidden, false);
+ assert.equal(app.node('journal-weekly-summary').hidden, false);
+ assert.equal(app.node('journal-weekly-summary-text').value, 'A busy week');
 });

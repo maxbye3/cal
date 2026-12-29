@@ -412,7 +412,7 @@ window.CalendarHistory = { showDate(date) {
   weekDate = new Date(date + 'T12:00:00');
   calendarMonth = new Date(weekDate.getFullYear(), weekDate.getMonth(), 1);
   renderCalendar();
-}, read: getCalendarCompletions, legacy: getLocalCalendarCompletions, renderDayCheckins, renderDayStamps(key, container) {
+}, dateKey, read: getCalendarCompletions, legacy: getLocalCalendarCompletions, renderDayCheckins, renderDayStamps(key, container) {
   const completions = getCalendarCompletions();
   const counts = {katakana:null, listening:null, kanji:null, burns:0, ...completions.dailyCounts[key]};
   const types = STAMP_TYPES.filter(type => completions[type.key]?.has(key) || counts[type.key] > 0 || type.key === 'katakana' && counts.katakanaAccuracy);

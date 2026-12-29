@@ -10,7 +10,7 @@ const manualCheckins = ['aiInvestment','quietMoment','exercised','countries','fl
 const categories = [...manualCheckins,'gettysburg','gettysburgComplete','burns','katakana','listening','kanji','pomodoro','solar'];
 let todoCounts = {}, todoEvents = [], todoCreatedAt = [], todosLoaded = false, unsubscribeTodos;
 const emptyMoods = Object.freeze({});
-let diaryEntries = {}, diaryMoods = emptyMoods, diaryReady = false, unsubscribeDiary;
+let diaryEntries = {}, weeklySummaries = {}, diaryMoods = emptyMoods, diaryReady = false, unsubscribeDiary;
 let data = {}, ready = false, busy = 0, generation = 0, unsubscribe;
 const owner = user => user?.email?.toLowerCase() === 'maxbye@gmail.com' && user.emailVerified;
 let renderFrame;
@@ -64,6 +64,10 @@ window.CalendarCloud = {
   },
   get diaryReady() { return owner(auth.currentUser) && diaryReady; },
   entries() { return this.diaryReady ? diaryEntries : {}; },
+  weeklySummary(date) {
+    const summary = weeklySummaries[date];
+    if (this.diaryReady && typeof summary === 'string') return summary;
+  },
   moods() { return this.diaryReady ? diaryMoods : emptyMoods; },
   async saveMood(date, mood) {
     if (!this.diaryReady || !this.canStamp || !/^\d{4}-\d{2}-\d{2}$/.test(date)
@@ -81,13 +85,20 @@ window.CalendarCloud = {
     }
     return { completions: this.read(), burnsCompleted: burnsCompletedDays(), entries: this.entries(), events, todoCreatedAt: [...todoCreatedAt], todosLoaded, diaryReady: this.diaryReady };
   },
-  async saveEntry(date, text, expected = '') {
+  async saveEntry(date, text, expected = '', weeklyEdit) {
     if (!this.diaryReady || !/^\d{4}-\d{2}-\d{2}$/.test(date) || typeof text !== 'string' || text.length > 50000) return false;
     return trackedWrite(current => {
       const saved = current.journalEntries?.[date] || '';
-      if (saved === text) return null;
-      if (saved !== expected) throw new Error('Entry changed on another device');
-      return { journalEntries: { [date]: text } };
+      const changes = {};
+      if (saved !== text) {
+        if (saved !== expected) throw new Error('Entry changed on another device');
+        changes.journalEntries = { [date]: text };
+      }
+      if (weeklyEdit && current.weeklySummaries?.[date] !== weeklyEdit.value) {
+        if (current.weeklySummaries?.[date] !== weeklyEdit.expected) throw new Error('Weekly summary changed on another device');
+        changes.weeklySummaries = { [date]: weeklyEdit.value };
+      }
+      return Object.keys(changes).length ? changes : null;
     }, diary);
   },
   capsules() {
@@ -178,12 +189,14 @@ function clearDiary() {
   unsubscribeDiary?.();
   unsubscribeDiary = undefined;
   diaryEntries = {};
+  weeklySummaries = {};
   diaryMoods = emptyMoods;
   diaryReady = false;
 }
 function applyDiary(snapshot) {
   const saved = snapshot.data();
   diaryEntries = saved?.journalEntries || {};
+  weeklySummaries = saved?.weeklySummaries || {};
   diaryMoods = saved?.moods || emptyMoods;
   diaryReady = true;
   emit();

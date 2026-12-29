@@ -2,8 +2,8 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const root=path.resolve(__dirname,'..');
 const owner={uid:'max',email:'maxbye@gmail.com',emailVerified:true};
 const settle=async()=>{for(let i=0;i<8;i++)await new Promise(r=>setImmediate(r));};
-function setup(initial={}, privateEntries={}){
- let diaryData={journalEntries:structuredClone(privateEntries)},data=structuredClone(initial),authCallback,snapshotCallback,todoCallback,deny=false,writes=0;
+function setup(initial={}, privateEntries={}, privateWeeklySummaries={}){
+ let diaryData={journalEntries:structuredClone(privateEntries),weeklySummaries:structuredClone(privateWeeklySummaries)},data=structuredClone(initial),authCallback,snapshotCallback,todoCallback,deny=false,writes=0;
  const archives=new Map(), archiveReads=[];
  const auth={currentUser:null},events={};const link={addEventListener(_,fn){this.click=fn;}},status={textContent:''};
  function merge(a,b){for(const [k,v]of Object.entries(b)){if(v&&typeof v==='object'&&!Array.isArray(v))a[k]=merge(a[k]&&typeof a[k]==='object'?a[k]:{},v);else a[k]=v;}return a;}
@@ -275,4 +275,19 @@ test('mood saves update one private date and preserve journal entries', async ()
   app.deny(false);
   await app.click();
   assert.equal(cloud.moods()[date], undefined);
+});
+
+test('saving an edited weekly summary preserves other diary fields and checks for stale edits', async () => {
+ const sunday = '2026-12-13';
+ const app = setup({}, { [sunday]: 'Journal' }, { [sunday]: 'Old summary', '2026-12-06': 'Earlier week' });
+ const cloud = app.ctx.CalendarCloud;
+ assert.equal(cloud.weeklySummary(sunday), undefined);
+ await app.signin();
+ assert.equal(cloud.weeklySummary(sunday), 'Old summary');
+ assert.equal(await cloud.saveEntry(sunday, 'Journal', 'Journal', { value: 'Edited', expected: 'Old summary' }), true);
+ assert.equal(cloud.weeklySummary(sunday), 'Edited');
+ assert.equal(cloud.weeklySummary('2026-12-06'), 'Earlier week');
+ assert.equal(await cloud.saveEntry(sunday, 'Draft', 'Journal', { value: 'Stale edit', expected: 'Old summary' }), false);
+ assert.equal(app.diaryData.journalEntries[sunday], 'Journal');
+ assert.equal(cloud.weeklySummary(sunday), 'Edited');
 });
