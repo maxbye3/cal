@@ -246,9 +246,17 @@ async function connect(user) {
   window.CalendarMood?.connectSleep(canReadHealth ? async date => {
     const report = await healthDay(date);
     const sessions = report?.sleep?.sessions;
-    if (!Array.isArray(sessions)) return null;
-    const minutes = sessions.map(session => session?.asleepMin).filter(value => Number.isFinite(value) && value >= 0);
-    return minutes.length ? Math.min(1440, Math.round(minutes.reduce((total, value) => total + value, 0))) : null;
+    const sleep = Array.isArray(sessions) ? sessions : [];
+    const minutes = sleep.map(session => session?.asleepMin).filter(value => Number.isFinite(value) && value >= 0);
+    const overnight = sleep.filter(session => session && !session.nap);
+    const main = overnight.find(session => session.main === true)
+      ?? overnight.reduce((longest, session) => (session.asleepMin ?? 0) > (longest.asleepMin ?? 0) ? session : longest, overnight[0]);
+    const valid = value => Number.isFinite(value) && value >= 0 ? value : null;
+    return {
+      sleep: minutes.length ? Math.min(1440, Math.round(minutes.reduce((total, value) => total + value, 0))) : null,
+      latency: valid(main?.fallAsleepMin),
+      steps: valid(report?.activity?.steps),
+    };
   } : null);
   unsubscribe?.(); unsubscribe = undefined; unsubscribeTodos?.(); unsubscribeTodos = undefined; todoCounts = {}; todoEvents = []; todoCreatedAt = []; todosLoaded = false; ready = false; data = {}; emit(); renderStatus();
   try {

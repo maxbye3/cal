@@ -3,8 +3,15 @@
 
   const $ = id => document.getElementById(id);
   const picker = $('mood-date'), faces = $('mood-faces'), moodStatus = $('mood-status');
-  const card = $('sleep-chart'), viewport = $('sleep-plot-area'), plot = $('sleep-plot');
-  const sleepStatus = $('sleep-status'), reading = $('sleep-reading');
+  const number = new Intl.NumberFormat();
+  const charts = [
+    { key: 'sleep', unit: 'Hours', minimum: 12, increment: 3, scale: 60, format: value => `${Math.floor(value / 60)} h ${value % 60} min` },
+    { key: 'latency', unit: 'Minutes', minimum: 20, increment: 5, scale: 1, format: value => `${number.format(value)} min` },
+    { key: 'steps', unit: 'Steps', minimum: 4000, increment: 1000, scale: 1, format: value => `${number.format(value)} steps` },
+  ].map(chart => ({
+    ...chart, card: $(chart.key + '-chart'), viewport: $(chart.key + '-plot-area'),
+    plot: $(chart.key + '-plot'), reading: $(chart.key + '-reading'), status: $(chart.key + '-status'),
+  }));
   const moods = [
     { symbol: '😫', label: 'Awful' },
     { symbol: '😣', label: 'Low' },
@@ -15,7 +22,7 @@
   const shortDate = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' });
   const fullDate = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
   const atNoon = date => new Date(date + 'T12:00:00');
-  let dates = [], session, rows = [], pending = false, displayedMoods, width = 0;
+  let dates = [], session, rows = [], pending = false, displayedMoods;
 
   const buttons = moods.map(({ symbol, label }, index) => {
     const button = document.createElement('button');
@@ -69,7 +76,12 @@
     return node;
   }
 
-  function draw() {
+  function drawAll() {
+    charts.forEach(draw);
+  }
+
+  function draw({ key, unit, minimum, increment, scale, format, card, viewport, plot, reading }) {
+    const points = rows.map(row => ({ date: row.date, value: row[key] }));
     if (card.hidden || !rows.length) return;
     const left = 42, top = 22, bottom = 151;
     const width = viewport.clientWidth;
@@ -77,26 +89,29 @@
     const span = width - left - 18;
     const spacing = span / (rows.length - 1);
     const x = i => left + i * spacing;
-    const limit = Math.max(12, Math.ceil(Math.max(...rows.map(row => row.minutes ?? 0)) / 180) * 3);
-    const y = minutes => bottom - minutes / (60 * limit) * (bottom - top);
+    const peak = Math.max(minimum, ...points.map(point => (point.value ?? 0) / scale));
+    const magnitude = 10 ** Math.floor(Math.log10(peak / 4));
+    const step = peak > minimum * 2 ? Math.ceil(peak / 4 / magnitude) * magnitude : increment;
+    const limit = Math.ceil(peak / step) * step;
+    const y = minutes => bottom - minutes / (scale * limit) * (bottom - top);
     const tickCount = Math.min(rows.length, 7, Math.max(2, Math.floor(span / 68) + 1));
     plot.setAttribute('viewBox', `0 0 ${width} 183`);
     plot.classList.toggle('sleep-dense', spacing < 24);
     plot.replaceChildren();
     reading.textContent = '';
 
-    svg(plot, 'text', { x: 4, y: 12 }, 'Hours');
-    for (let hours = 0; hours <= limit; hours += 3) {
-      const height = y(hours * 60);
+    svg(plot, 'text', { x: 4, y: 12 }, unit);
+    for (let hours = 0; hours <= limit; hours += step) {
+      const height = y(hours * scale);
       svg(plot, 'line', { x1: left, x2: width - 18, y1: height, y2: height, class: 'sleep-gridline' });
-      svg(plot, 'text', { x: left - 8, y: height + 4, 'text-anchor': 'end' }, hours);
+      svg(plot, 'text', { x: left - 8, y: height + 4, 'text-anchor': 'end' }, key === 'steps' && hours >= 1000 ? `${hours / 1000}k` : hours);
     }
     svg(plot, 'line', { x1: left, x2: left, y1: top, y2: bottom, class: 'sleep-gridline' });
 
     let path = '';
-    rows.forEach(({ minutes }, index) => {
+    points.forEach(({ value: minutes }, index) => {
       if (minutes === null) return;
-      path += `${index && rows[index - 1].minutes !== null ? 'L' : 'M'}${x(index)} ${y(minutes)} `;
+      path += `${index && points[index - 1].value !== null ? 'L' : 'M'}${x(index)} ${y(minutes)} `;
     });
     svg(plot, 'path', { d: path, class: 'sleep-line' });
 
@@ -105,12 +120,12 @@
       const anchor = i === 0 ? 'start' : i === tickCount - 1 ? 'end' : 'middle';
       svg(plot, 'text', { x: x(index), y: 173, 'text-anchor': anchor }, shortDate.format(atNoon(rows[index].date)));
     }
-    rows.forEach(({ date, minutes }, index) => {
+    points.forEach(({ date, value: minutes }, index) => {
       const position = x(index);
       if (minutes === null) return;
-      const mood = moods[displayedMoods?.[date] - 1];
+      const mood = key === 'sleep' ? moods[displayedMoods?.[date] - 1] : null;
       const height = y(minutes);
-      const duration = `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+      const duration = format(minutes);
       const label = [fullDate.format(atNoon(date)), duration, mood?.label].filter(Boolean).join(' · ');
       const point = svg(plot, 'g', { tabindex: 0, role: 'img', 'aria-label': label, class: 'sleep-point' });
       svg(point, 'title', {}, label);
@@ -132,12 +147,17 @@
   function refreshPlot() {
     const results = session.results;
     const loading = dates.some(date => !results.has(date));
-    rows = dates.map(date => ({ date, minutes: results.get(date)?.value ?? null }));
-    sleepStatus.textContent = loading ? 'Loading sleep data…'
-      : dates.some(date => results.get(date)?.status === 'rejected') ? 'Could not load all sleep data.'
-      : rows.every(row => row.minutes === null) ? 'No sleep data for this period.' : '';
-    plot.setAttribute('aria-busy', String(loading));
-    draw();
+    rows = dates.map(date => ({
+      date, sleep: null, latency: null, steps: null, ...results.get(date)?.value,
+    }));
+    const failed = dates.some(date => results.get(date)?.status === 'rejected');
+    for (const { key, status, plot } of charts) {
+      status.textContent = loading ? 'Loading health data…'
+        : failed ? 'Could not load all health data.'
+        : rows.every(row => row[key] === null) ? 'No readings for this period.' : '';
+      plot.setAttribute('aria-busy', String(loading));
+    }
+    drawAll();
   }
 
   async function load(active) {
@@ -179,9 +199,12 @@
       session = read ? { read, results: new Map() } : null;
       dates = [];
       rows = [];
-      card.hidden = !read;
-      plot.replaceChildren();
-      reading.textContent = sleepStatus.textContent = '';
+      for (const { card, plot, reading, status } of charts) {
+        card.hidden = !read;
+        plot.replaceChildren();
+        reading.textContent = status.textContent = '';
+        plot.removeAttribute('aria-busy');
+      }
       if (session) this.updateRange(window.CalendarInsights.getRange());
     },
   };
@@ -191,11 +214,10 @@
     const records = window.CalendarCloud?.moods();
     if (records === displayedMoods) return;
     displayedMoods = records;
-    draw();
+    draw(charts[0]);
   });
-  new ResizeObserver(() => {
-    if (width === viewport.clientWidth) return;
-    width = viewport.clientWidth;
-    draw();
-  }).observe(viewport);
+  const observer = new ResizeObserver(entries => {
+    for (const { target } of entries) draw(charts.find(chart => chart.viewport === target));
+  });
+  charts.forEach(({ viewport }) => observer.observe(viewport));
 })();

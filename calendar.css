@@ -155,10 +155,11 @@ button.day-stamp { position:relative; z-index:2; }
 #mood-faces button { min-width:44px; padding:4px; font-size:23px; cursor:pointer; }
 #mood-faces button[aria-pressed="true"] { border-color:var(--teal); background:#d8eee7; }
 #mood-faces button:disabled { opacity:.55; cursor:default; }
-#mood-status, #sleep-status, #sleep-reading { font-size:13px; color:var(--muted); }
+#mood-status, #sleep-status, #sleep-reading, .daily-health-status { font-size:13px; color:var(--muted); }
 #mood-status { margin:0; }
 .stamp-mood { border:0; background:transparent; }
-#sleep-plot text { fill:var(--muted); font-size:12px; }
+.daily-health-plot { display:block; width:100%; }
+#sleep-plot text, .daily-health-plot text { fill:var(--muted); font-size:12px; }
 #sleep-plot .sleep-emoji { font-size:16px; pointer-events:none; }
 .sleep-dense .sleep-emoji { visibility:hidden; }
 .sleep-dense .sleep-point:is(:hover,:focus) .sleep-emoji { visibility:visible; }
@@ -167,4 +168,4 @@ button.day-stamp { position:relative; z-index:2; }
 .sleep-line { fill:none; stroke:var(--teal); stroke-width:2; }
 .sleep-dot { fill:var(--teal-dark); }
 .sleep-point:focus-visible .sleep-dot { stroke:var(--ink); stroke-width:2; }
-#sleep-status:empty, #sleep-reading:empty { display:none; }
+#sleep-status:empty, #sleep-reading:empty, .daily-health-status:empty { display:none; }
