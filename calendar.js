@@ -66,6 +66,7 @@ const elements = Object.fromEntries(['monthLabel','calendarGrid','previousMonth'
     const operation = checkinOperation(key, date);
     if (pendingCheckins.has(operation) || isStamped(getCalendarCompletions(), key, date)) return;
     if (!canStamp()) return;
+    if (key === 'countries') window.open('https://www.geoguessr.com/vgp/3069', '_blank', 'noopener,noreferrer');
     pendingCheckins.add(operation);
     updateToday(getCalendarCompletions());
     let saved = false;

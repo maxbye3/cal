@@ -12,10 +12,11 @@ function launch(saved = new Map(), clock = {now: new Date(2026, 11, 3, 12).getTi
   const events={}; let completions;
   class Clock extends Date {constructor(...args){super(...(args.length?args:[clock.now]));}}
   const storage={getItem:k=>saved.get(k)||null,setItem:(k,v)=>saved.set(k,v)};
-  const window={CALENDAR_FIREBASE_ONLY:!!cloud,CalendarCloud:cloud,PracticeUI:{hats(){const activity=JSON.parse(saved.get('gettysburg-activity-v1')||'{}'); return new Set(Object.keys(activity));}},PracticeGacha:{update(c){completions=c;}},addEventListener:(type,fn)=>events[type]=fn,setInterval(){}};
+  const opened = [];
+  const window={open(url,target){opened.push([url,target])},CALENDAR_FIREBASE_ONLY:!!cloud,CalendarCloud:cloud,PracticeUI:{hats(){const activity=JSON.parse(saved.get('gettysburg-activity-v1')||'{}'); return new Set(Object.keys(activity));}},PracticeGacha:{update(c){completions=c;}},addEventListener:(type,fn)=>events[type]=fn,setInterval(){}};
   const context = vm.createContext({Date:Clock,Intl,localStorage:storage,window,document:{getElementById:id=>nodes[id],querySelector:s=>nodes[s.slice(1)],querySelectorAll:()=>[nodes['health-checkins'],nodes['weekly-checkins']],createElement:node}});
   for (const file of ['weekly-checkins.js', 'calendar.js']) vm.runInContext(fs.readFileSync(path.join(root,file),'utf8'),context);
-  return {nodes,saved,events,clock,storage,history:window.CalendarHistory,completions:()=>completions,cell:date=>nodes['calendar-grid'].children.find(c=>c.dataset.date===date)};
+  return {opened,nodes,saved,events,clock,storage,history:window.CalendarHistory,completions:()=>completions,cell:date=>nodes['calendar-grid'].children.find(c=>c.dataset.date===date)};
 }
 test('icons stamp once, survive reload, and become available after midnight',()=>{
  let app=launch();
@@ -111,7 +112,7 @@ test('existing stamps and scores appear without rewriting practice history',()=>
 });
 test('a failed save does not award a stamp; another tab preserves other check-ins',()=>{
  const app=launch();app.storage.setItem=()=>{throw Error('full');};app.nodes['checkin-exercised'].click();assert.equal(app.completions().exercised.size,0);assert.match(app.nodes['checkin-status'].textContent,/could not save/);
- const a=launch(),b=launch(a.saved);a.nodes['checkin-aiInvestment'].click();b.nodes['checkin-quietMoment'].click();a.nodes['checkin-exercised'].click();b.nodes['checkin-countries'].click();a.nodes['checkin-flossing'].click();b.nodes['checkin-creatine'].click();a.nodes['checkin-ramen'].click();b.nodes['checkin-journalCompilation'].click();for(const key of keys)assert.equal(JSON.parse(a.saved.get('practice-checkins-v1'))[key].length,1);
+ const a=launch(),b=launch(a.saved);a.nodes['checkin-aiInvestment'].click();b.nodes['checkin-quietMoment'].click();a.nodes['checkin-exercised'].click();b.nodes['checkin-countries'].click();a.nodes['checkin-flossing'].click();b.nodes['checkin-creatine'].click();a.nodes['checkin-ramen'].click();b.nodes['checkin-journalCompilation'].click();assert.deepEqual(b.opened,[['https://www.geoguessr.com/vgp/3069','_blank']]);for(const key of keys)assert.equal(JSON.parse(a.saved.get('practice-checkins-v1'))[key].length,1);
 });
 
 const text=node=>String(node.textContent||'')+(node.children||[]).map(text).join(' ');
